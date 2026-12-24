@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.5.0)
+project(scope)
+set(CMAKE_CXX_STANDARD 17)
+add_library(scope SHARED scope.cpp)
+target_link_libraries(scope PUBLIC libace_napi.z.so libhilog_ndk.z.so libnative_avscreen_capture.so libnative_media_core.so libnative_buffer.so libnative_image.so libnative_window.so libEGL.so libGLESv3.so libz.so)

@@ -7,6 +7,12 @@ Private backup of my Hermes Agent configuration, skills, memory, and installed t
 **Last sync:** 2026-10-07
 
 
+## 移动端测评 · v3.2.0
+
+[单独下载 ZIP](https://raw.githubusercontent.com/RedOctupus/ai-agent-config-live/main/materials/agent-skills/packages/evaluate-mobile-schemes-v3.2.0.zip) · [使用说明](materials/agent-skills/portable/evaluate-mobile-schemes/README.md) · [Agent 入口](materials/agent-skills/portable/evaluate-mobile-schemes/SKILL.md)
+
+解压后让 Agent 读取 SKILL.md，运行 `python3 -B start.py --init "$HOME/mobile-eval-work"` 创建隔离工作区。支持 Android 与 HarmonyOS，附带授权工具源码和双角色 SOP。完整设备测评需 macOS 及对应 SDK，双角色调度还需要 T3 和指定模型。
+
 ## Cursor 个人技能备份规则
 
 仓库：`materials/agent-skills/cursor/`（详见 [`materials/agent-skills/README.md`](materials/agent-skills/README.md)）。

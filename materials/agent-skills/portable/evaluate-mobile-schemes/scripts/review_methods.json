@@ -1,0 +1,31 @@
+{
+ "sha256": "108c5f9ac3f528f3696d92c4b5e25aeb3f6d5184d2372324cd749379fc4d26ce",
+ "verified": [
+  "ime",
+  "locate",
+  "snapshot",
+  "transition"
+ ],
+ "date": "2026-12-18",
+ "scope": "仅在原始材料上核对指定字段。每份新产物另校准。",
+ "replay": {
+  "ime": {
+   "observed": 4,
+   "needs_review": 5
+  },
+  "locate": {
+   "observed": 4,
+   "needs_review": 2
+  },
+  "snapshot": {
+   "observed": 3,
+   "needs_review": 3
+  },
+  "transition": {
+   "observed": 5,
+   "needs_review": 6
+  }
+ },
+ "replay_sha256": "f0a8d71e0d5f26114debf5fa445691dbcac6b5fcab4afb1b5fb45863ed99d653",
+ "scenarios_sha256": "08a46ee8de7d3dc907e7a7509cbdf74c9b0b0b7d59e8284f07d037e2158ef8d0"
+}

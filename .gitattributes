@@ -1,2 +1,5 @@
 # Byte-preserved source distribution: manifest SHA-256 must survive clone EOL settings.
 materials/agent-skills/codex/cursor-cli-controller/** -text
+
+materials/agent-skills/portable/evaluate-mobile-schemes/** -text
+materials/agent-skills/packages/evaluate-mobile-schemes-v3.2.0.zip binary

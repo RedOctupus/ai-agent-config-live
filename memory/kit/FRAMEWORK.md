@@ -65,3 +65,7 @@
 ```text
 无应用运行时；三层目录 + Markdown 技能树 + shell/Python 管理脚本 + GitHub 私仓。
 ```
+
+## 移动端测评包
+
+[便携入口](../../materials/agent-skills/portable/evaluate-mobile-schemes/README.md)用 Python 标准库核对清单，分开管理工具与执行技能。新建的工作区自带 SOP 选择器，不依赖配置仓的 Git 标签或原机技能。

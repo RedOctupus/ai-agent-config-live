@@ -44,3 +44,5 @@
 | 2026-10-07 | 补记家里台式机此前未推送的安装：2026-09-30 Codex 改为对齐本机 Cursor 个人库；2026-10-01 装过 kit v1.6.0 与三套技能 | 这些记录当时只在本机工作区，快进远端时不能覆盖 10-06 之后的交接 | annex/VERIFY-20260930-codex-skills-registration.md · annex/VERIFY-20261001-install-pulled-skills.md · annex/INDEX-20261001.md |
 | 2026-10-07 | 家里台式机快进 `f4e3a7f` 后安装 Kit v1.7.1，并把 `cursor-cli-controller` 与 `cursor-controller` MCP 注册到 Codex。doctor 报没有 Cursor Agent CLI；未装 AOCI | 用户要求本地与远端同步，安装新 kit，并给 Codex 注册这次的新技能和 MCP | 本机技能目录与 `~/.codex/config.toml` / HANDOVER / annex/VERIFY-20261007-desktop-kit-controller-install.md |
 | 2026-10-07 | 补推 `eaca31e`；按官网脚本在家里台式机安装 Cursor Agent CLI `2026.10.01-e373342`。doctor 已找到 CLI，认证仍是未登录 | 用户确认网络恢复，要求做完上次推送，并去官网安装 CLI | HANDOVER / annex/VERIFY-20261007-cursor-agent-cli.md |
+
+| 2026-12-24 | 移动端测评 v3.2.0 加入 portable 和单独 ZIP | 支持其他 Agent 独立解包，保留运行环境边界 | HANDOVER / [分发核验](annex/VERIFY-20261224-mobile-skill.md) |

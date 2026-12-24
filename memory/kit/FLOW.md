@@ -106,3 +106,7 @@ AOCI 版本升级（仅已启用项目）：Kit README 清单 → 用户确认�
   → configure --repo <目标根>（显式 --apply）合并三宿主本机配置、先忽略机器路径
   → 宿主批准/目标项目信任 → 真实工具发现 → 需要建图时才按 Kit/AOCI init 与 Guide 进行。
 ```
+
+## 移动端测评使用
+
+解压 evaluate-mobile-schemes，运行 start.py 检查环境，--init 指定新目录。打开工作区后用 scripts/mobile_skill_release.py sop 取得管理流程和两个角色入口。禁止将运行目录同步回配置仓。

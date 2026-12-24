@@ -10,6 +10,10 @@ agent-skills/
   codex/      Codex 协调技能与原创建工具源码；MCP 显式配置
 ```
 
+## 移动端测评 · evaluate-mobile-schemes
+
+[源码和用法](portable/evaluate-mobile-schemes/README.md) · [ZIP](packages/evaluate-mobile-schemes-v3.2.0.zip)。移动端 Agent 读完整目录里的 SKILL.md，先运行 `python3 -B start.py`。工具按需创建工作区，不向任何运行时自动安装或授权。打包时保留原行尾，逐文件核对 manifest.json 并同步 ZIP。
+
 ## Cursor 同步规则（重要）
 
 1. **只往远程更新**：本机 `~/.cursor/skills` → 本仓库 `materials/agent-skills/cursor/`。有新技能或内容变更才 commit/push。
@@ -43,7 +47,7 @@ agent-skills/
 
 | 夹 | 技能 |
 |---|---|
-| portable | anchoring-persona-memory, business-context-first-agent-design, agent-memory-design |
+| portable | anchoring-persona-memory, business-context-first-agent-design, agent-memory-design, evaluate-mobile-schemes |
 | codex | cursor-cli-controller（0.1.0；原创建 Skill + 本地任务 MCP，同一源码） |
 | cursor（平铺） | anchoring-persona-memory, business-context-first-agent-design, book-to-skill, ai-agents-in-depth-zh-cn, ai-finance-dev-guide, deepeval, project-memory-kit, persona-jailbreak-inject, zimage-scene-image, codebase-to-course, open-code-review |
 | cursor/suites/parallel-collaboration | parallel-collaboration（总控）, collaboration-contract, compatibility-layer, mock-collaboration, legacy-mock-cleanup |

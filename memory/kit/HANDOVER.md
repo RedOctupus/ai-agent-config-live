@@ -117,3 +117,7 @@
 | 逐轮验证结果 | `memory/kit/annex/` |
 | 「为什么变成现在这样」 | `ITERATION.md` |
 
+
+## 移动端测评 v3.2.0
+
+[下载与使用](../../materials/agent-skills/portable/evaluate-mobile-schemes/README.md) · [分发核验](annex/VERIFY-20261224-mobile-skill.md)。保存源码和 ZIP，两者同步更新。原机授权和历史资料不转移。
