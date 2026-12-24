@@ -68,6 +68,10 @@ def brief(root,state,specs,ids=None,raw=False):
             info.pop(label,None)
         info["selected"]={rid:dict(spec=specs[rid]) for rid in ids}
         info["independent"]="先 inspect 看原件，observe 留所见和边界后才显示主张"
+        if state.get("workflow_release")=="3.3.0":
+            from review_progress import compact
+            from review_flow_io import load
+            info["verification"]=dict(progress=compact(load(root,state).data.get("verification")))
         return info
     if ids:
         info["selected"]={rid:dict(spec=specs[rid],row=state["items"].get(rid),
@@ -144,6 +148,10 @@ def parser():
             q.add_argument("--ref",required=True)
         if name=="answer":
             q.add_argument("--input",type=Path,default=Path("-"))
+    from review_launch import arguments as launch_args
+    q=sub.add_parser("launch",help="仅限本单探索专机和已核交付包")
+    launch_args(q)
+    q.add_argument("--thread",required=True)
     q=sub.add_parser("explore",help="在授权专机受限执行本单 Python")
     q.add_argument("--unshared",nargs=2,metavar=("OP","REASON"),help="切题时给上一段操作号和未交方法的具体理由")
     q.add_argument("device",choices=("adb","hdc"))
@@ -188,6 +196,9 @@ def invoke(a):
     if a.cmd=="sample":
         return sampling.draw(cases)
     root,state,specs=cases[0]
+    if a.cmd=="launch":
+        from review_launch import invoke as launch
+        return launch(root,state,specs,a,thread=a.thread)
     if a.cmd=="explore":
         from review_script import Controller,program
         body=program(book.home(root),a.input)
@@ -276,9 +287,19 @@ def invoke(a):
 def main(argv=None):
     a=parser().parse_args(argv)
     try:
-        result=invoke(a)
+        if a.cmd in ("explore","launch","readback"):
+            from review_ownership import reserve
+            home=book.home(a.root[0].absolute())
+            home.mkdir(mode=0o700,parents=True,exist_ok=True)
+            with reserve(home,a.cmd):
+                result=invoke(a)
+                from review_incidents import attach
+                root,state,_=case(a.root[0])
+                attach(root,state,result,role="assistant")
+        else:
+            result=invoke(a)
         print(json.dumps(result,ensure_ascii=False))
-        return int(a.cmd=="explore" and bool(result.get("reason")))
+        return int(a.cmd in ("explore","launch") and bool(result.get("reason")))
     except guidance.INVALID as error:
         print(json.dumps({"blocked":str(error)},ensure_ascii=False))
         return 1

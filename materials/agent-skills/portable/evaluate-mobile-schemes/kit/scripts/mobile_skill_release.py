@@ -7,7 +7,7 @@ from pathlib import Path
 PROJECT=Path(__file__).resolve().parent.parent
 NAME="evaluate-mobile-schemes"
 SOURCE=PROJECT/"skills"/NAME
-VERSION="v3.2.0"
+VERSION="v3.3.0"
 SOP_FILES={"agents":"AGENTS.md", "manager":"docs/memory/FLOW.md",
            "contract":"docs/memory/FRAMEWORK.md", "lead":"templates/mobile-review/LEAD.md",
            "assistant":"templates/mobile-review/ASSISTANT.md", "shell":"templates/mobile-review/lead.sh"}
@@ -50,6 +50,7 @@ def select_sop(case=None):
     base=PROJECT
     paths={key:base/name for key,name in SOP_FILES.items()}
     if version==VERSION:
+        paths["route"]=base/"templates/mobile-review/route.sh"
         paths["assistant_shell"]=base/"templates/mobile-review/assist.sh"
         for key,path in (paths|{k:base/name for k,name in SOP_HELPERS.items()}).items():
             canonical(path)

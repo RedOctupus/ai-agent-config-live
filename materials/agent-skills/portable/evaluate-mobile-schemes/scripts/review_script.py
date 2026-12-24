@@ -36,13 +36,19 @@ def enter(target,value,*,expect=None,protect=()):
     return rpc("input",target=target,value=value,expect=expect,protect=protect)
 def swipe(target,to,*,expect=None,ms=400,protect=()):
     return rpc("swipe",target=target,to=to,ms=ms,expect=expect,protect=protect)
+def toggle(target,*,file,field,start,protect):
+    return rpc("toggle",target=target,file=file,field=field,start=start,protect=protect,ms=0)
+def pulse(target,*,file,field,start,protect,ms=0):
+    return rpc("pulse",target=target,file=file,field=field,start=start,protect=protect,ms=ms)
+def snapshot(file,*,fields):
+    return rpc("snapshot",file=file,fields=fields)
 def batch(target,*,field,values,protect):
     return rpc("batch",target=target,field=field,values=list(values),protect=protect)
 emit("ready",True)
 program=json.loads(sys.__stdin__.readline())
 sys.stdout=sys.stderr=io.StringIO()
 try:
-    env=dict(inspect=inspect,tap=tap,enter=enter,swipe=swipe,touch=touch,batch=batch)
+    env=dict(inspect=inspect,tap=tap,enter=enter,swipe=swipe,touch=touch,batch=batch,pulse=pulse,toggle=toggle,snapshot=snapshot)
     exec(compile(program,"<本单脚本>","exec"),env)
     emit("done",sys.stdout.getvalue()[:4000])
 except BaseException as exc:
@@ -266,6 +272,9 @@ class Controller:
              and all(m.text(k) for k in [*stable,*expect,*before])
              and all(m.text(x) for x in [*expect.values(),*before.values()]),"逐轮检查应给出可读字段和期望值")
         need(type(request.get("leave",False)) is bool,"离开现场使用布尔值")
+        if not self.records:
+            from review_rebind import ensure
+            ensure(self.root,self.state,self.device,self.check)
         self.read()
         visual_touch=op=="touch"
         node=self.target(target,action=op not in ("swipe","touch"))
@@ -298,6 +307,10 @@ class Controller:
         prior={k:self.field(k) for k in expect}
         signature=digest([target,op,sorted(expect),sorted(stable),node.value("type"),node.value("id")])
         calibrated=bool(self.first and self.first==signature and expect)
+        if calibrated and not self.assistant and self.state.get("workflow_release")=="3.3.0":
+            from review_priorities import before_repeat
+            from review_flow_io import load
+            before_repeat(load(self.root,self.state),self.rid,target)
         if calibrated:
             previous=self.records[-1]
             need(previous["actual"]==prior and previous["preserved"]==protected,
@@ -371,7 +384,7 @@ class Controller:
             stalled=bool(expect and step.get("actual")==prior and step.get("preserved")==protected)
             self.flow.complete(ref,step.get("after"),step.get("outcome","unknown"),
                                valid=bool(step.get("after")),reason=step.get("reason"),gesture=step.get("gesture"),
-                               **({} if self.assistant else {"no_delta":stalled}))
+                               **({} if self.assistant else {"no_delta":stalled,"returned":step.get("sent")}))
             with (self.folder/"events.jsonl").open("a") as stream:
                 stream.write(json.dumps(step,ensure_ascii=False)+"\n")
 
@@ -391,6 +404,16 @@ class Controller:
                     selected(self.root,self.state,image["image"])
                 return dict(image=image["image"],**seen)
             return seen
+        if op in ("pulse","toggle"):
+            from review_live import pulse
+            return pulse(self,request)
+        if op=="snapshot":
+            from review_live import read
+            fields=request["fields"]
+            need(isinstance(fields,list) and 1<=len(fields)<=20 and all(isinstance(x,str) for x in fields),
+                 "列出所需的公开字段")
+            result=read(self,request["file"])
+            return dict(file=result["file"],values={k:result["data"][k] for k in fields})
         if op=="batch":
             target,field,values=request["target"],request["field"],request["values"]
             need(isinstance(values,list) and values and all(isinstance(v,str) for v in values) and

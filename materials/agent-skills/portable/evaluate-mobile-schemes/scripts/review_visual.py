@@ -111,7 +111,11 @@ def summary(state, specs, *, legacy=False):
             (gate_images if gate else images).append(rid)
         if movie:
             (gate_recordings if gate else videos).append(rid)
-        rules=media_rules(spec) if state.get("workflow_release")=="3.2.0" and not legacy else None
+        rules=media_rules(spec) if state.get("workflow_release") in ("3.2.0","3.3.0") and not legacy else None
+        if row.get("facts") or (state.get("workflow_release")=="3.3.0" and not row):
+            if row.get("checked_media"):
+                checked.append(rid)
+            continue
         if (rules["image"] if rules else picture_requirements(spec,anchors=not legacy)):
             screenshots.append(rid)
             if not image:
@@ -130,7 +134,7 @@ def summary(state, specs, *, legacy=False):
                 screenshot_required=screenshots,no_screenshot=no_screenshot,unchecked=unchecked,
                 review_needed=[k for k in specs if k in state.get("items",{}) and
                                (k in state.get("_unavailable",{}) or k in unchecked or (k not in explained and
-                               (k in missing or k in no_recording or k in no_screenshot)))])
+                               not state["items"][k].get("facts") and (k in missing or k in no_recording or k in no_screenshot)))])
 
 
 def overview(data):

@@ -285,12 +285,14 @@ class Operation:
                 op["would_block"]=decision["reason"]
             op.update(status="uncertain",issued=m.now())
 
-    def complete(self,ref,after,verdict,*,reason=None,valid=True,no_delta=False,gesture=None):
+    def complete(self,ref,after,verdict,*,reason=None,valid=True,no_delta=False,gesture=None,returned=None):
         with edit(self.root,self.state) as b:
             d=b.data
             op=d["ops"][ref]
             if op["status"] in ("observed","not_sent") or d["pending"]!=ref:
                 return op
+            if returned and op.get("issued") and op["issued"]<=returned<=m.now():
+                op["returned"]=returned
             if gesture:
                 op["gesture"]=gesture
             if op["status"]=="permitted":
@@ -321,6 +323,9 @@ class Operation:
             op=d["ops"][ref]
             self.guard(b,unbound=op.get("unbound",False) and b.tasks[op["task"]]["gate"])
             need(ref==d["pending"] and op["status"] in ("permitted","uncertain"),"无此待核操作")
+            need(op.get("method")!="launch","启动仅用 launch adb --check 核前台")
+            superseded=op["epoch"]!=b.epoch or op.get("control")!=b.data["control"]
+            need(not superseded or result=="safe_retry","旧现场已变，不能用新现场证明旧动作。按新前提独立核实可否重试")
             path,stat=m.evidence_path(self.root,after,self.state)
             need(after.startswith("evidence/") and after!=op["before"] and stat.st_mtime>=op.get("issued",op["at"]),
                  "须用发令后新读回的原件")

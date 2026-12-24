@@ -288,6 +288,7 @@ def readback(root,state,specs,thread,record):
     with ws.edit(root,state,"exploration",live=True) as rows:
         ref=record["op"]
         op=rows["ops"][ref]
+        need(op.get("method")!="launch","启动须用 assist launch adb --check 只读核实")
         scene=rows.get("scene",{})
         result=record.get("result")
         need(rows.get("pending")==ref and op["status"] in ("uncertain","permitted") and

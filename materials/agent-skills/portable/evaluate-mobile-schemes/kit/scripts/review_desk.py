@@ -1,5 +1,5 @@
 """Project assistant's local index. No device, network or grading writes. Verify terminal publications locally."""
-# mobile-sop:v3.2.0:desk
+# mobile-sop:v3.3.0:desk
 import argparse
 from collections import Counter
 from contextlib import nullcontext
@@ -47,7 +47,7 @@ def dispatch_for(root,job):
         legacy=version in ("3.0.0","3.0.1") and run.get("flow") in ("enforce","observe")
         if version=="2.31.0" and "flow" not in run:
             legacy=True
-        elif not legacy and (version not in ("3.1.0","3.1.1","3.1.2","3.2.0") or run.get("flow") not in ("enforce","observe")):
+        elif not legacy and (version not in ("3.1.0","3.1.1","3.1.2","3.2.0","3.3.0") or run.get("flow") not in ("enforce","observe")):
             raise ValueError("开工版本与模式不符，先核原委托")
     expected=LEGACY_ASSISTANT if legacy else QWEN
     if prior and prior["providerInstanceId"]!=expected[0]:
@@ -86,6 +86,13 @@ def team_assignment(payload,dispatch=DISPATCH):
         result[role]=out
     if any(result["lead"][k]==result["assistant"][k] for k in ("taskId","childThreadId")):
         raise ValueError("主评和后台助手须为两个独立委托")
+    if "managerThreadId" in payload:
+        parent=payload["managerThreadId"]
+        if (not isinstance(parent,str) or not parent or len(parent)>512 or not parent.isprintable()
+            or any(c.isspace() for c in parent) or any(parent==result[k]["childThreadId"] or
+               payload[k].get("parentThreadId",parent)!=parent for k in dispatch)):
+            raise ValueError("须登记两路实际共同的原主会话")
+        result["managerThreadId"]=parent
     return result
 
 
@@ -108,6 +115,9 @@ def register(index,key,job,team):
         same=t["assistant"]["childThreadId"]==team["assistant"]["childThreadId"]
         if same!=(t["batch"]==team["batch"]):
             raise ValueError("同批共用一名助手，不跨批串用")
+    if prev and "managerThreadId" in prev:
+        if team.setdefault("managerThreadId",prev["managerThreadId"])!=prev["managerThreadId"]:
+            raise ValueError("禁止重定向原主会话")
     if prev and "assistantSerial" in prev:
         team.setdefault("assistantSerial",prev["assistantSerial"])
     if prev and prev!=team:
@@ -125,6 +135,8 @@ def publish_contact(root, team):
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise ValueError("联络文件须为普通文件")
     data = dict(root=str(root), threadId=team["assistant"]["childThreadId"])
+    if "managerThreadId" in team:
+        data["managerThreadId"]=team["managerThreadId"]
     if "assistantSerial" in team:
         data["assistantSerial"]=team["assistantSerial"]
     content = json.dumps(data, ensure_ascii=False) + "\n"

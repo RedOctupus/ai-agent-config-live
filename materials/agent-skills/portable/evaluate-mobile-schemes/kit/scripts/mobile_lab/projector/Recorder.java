@@ -69,11 +69,13 @@ public final class Recorder extends Service {
         projection.registerCallback(new android.media.projection.MediaProjection.Callback(){
             @Override public void onStop() { stopSelf(); }
             @Override public void onCapturedContentResize(int w, int h) {
-                int x=w&~1, y=h&~1;
-                if (active && (x!=width || y!=height)) detach("window resized");
-                width=x;
-                height=y;
-                initialized=(width>0 && height>0);
+                synchronized (mutex) {
+                    int x=w&~1, y=h&~1;
+                    if (active && (x!=width || y!=height)) detach("window resized");
+                    width=x;
+                    height=y;
+                    initialized=(width>0 && height>0);
+                }
             }
             @Override public void onCapturedContentVisibilityChanged(boolean shown) {
                 visible=shown;
@@ -112,30 +114,33 @@ public final class Recorder extends Service {
                 encoder=new Encoder(movie,width,height,handler);
             }
             reader=ImageReader.newInstance(width,height,PixelFormat.RGBA_8888,3);
-            reader.setOnImageAvailableListener(source -> {
-                if (!active || source!=reader || !visible) return;
-                try (Image image=source.acquireLatestImage()) {
-                    if (image==null) return;
-                    Image.Plane plane=image.getPlanes()[0];
-                    int w=plane.getRowStride()/plane.getPixelStride();
-                    Bitmap buffer=Bitmap.createBitmap(w,image.getHeight(),Bitmap.Config.ARGB_8888);
-                    buffer.copyPixelsFromBuffer(plane.getBuffer());
-                    Bitmap current=Bitmap.createBitmap(buffer,0,0,image.getWidth(),image.getHeight());
-                    if (current!=buffer) buffer.recycle();
-                    synchronized(mutex) {
-                        if (!active || !visible || source!=reader) return;
-                        bitmap=current;
-                        lastFrame=SystemClock.elapsedRealtime();
-                        if (encoder!=null) encoder.draw(current,lastFrame);
-                    }
-                } catch (Throwable e) {
-                    problem=e.toString();
-                    detach("frame unavailable");
-                }
-            },handler);
+            reader.setOnImageAvailableListener(this::consume,handler);
             beat=SystemClock.elapsedRealtime();
             active=true;
             window.setSurface(reader.getSurface());
+        }
+    }
+
+    // ImageReader.close invalidates even an acquired Image's direct buffer.
+    // Keep the owner lock through the native copy and Image.close, as in detach.
+    private void consume(ImageReader source) {
+        synchronized (mutex) {
+            if (!active || source!=reader || !visible) return;
+            try (Image image=source.acquireLatestImage()) {
+                if (image==null) return;
+                Image.Plane plane=image.getPlanes()[0];
+                int w=plane.getRowStride()/plane.getPixelStride();
+                Bitmap buffer=Bitmap.createBitmap(w,image.getHeight(),Bitmap.Config.ARGB_8888);
+                buffer.copyPixelsFromBuffer(plane.getBuffer());
+                Bitmap current=Bitmap.createBitmap(buffer,0,0,image.getWidth(),image.getHeight());
+                if (current!=buffer) buffer.recycle();
+                bitmap=current;
+                lastFrame=SystemClock.elapsedRealtime();
+                if (encoder!=null) encoder.draw(current,lastFrame);
+            } catch (Throwable e) {
+                problem=e.toString();
+                detach("frame unavailable");
+            }
         }
     }
 
@@ -219,6 +224,25 @@ public final class Recorder extends Service {
         if (command.equals("start")) attach(true);
         if (command.equals("photo")) attach(false);
         if (command.equals("beat") && active) beat=SystemClock.elapsedRealtime();
+        if (command.equals("probe-frame")) {
+            // Static task after consent. Ask Android for a fresh buffer,
+            // never reuse the old bitmap or start a second projection.
+            synchronized (mutex) {
+                if (owner!=null && !closed && active && initialized && visible && reader!=null &&
+                        encoder!=null && encoder.frames==1 && encoder.error.isEmpty() && problem.isEmpty()) {
+                    ImageReader current=reader;
+                    window.setSurface(null);
+                    // Give SurfaceFlinger a vsync to detach before requesting a fresh buffer.
+                    handler.postDelayed(()->{
+                        synchronized (mutex) {
+                            if (!closed && active && visible && current==reader && owner!=null)
+                                window.setSurface(current.getSurface());
+                        }
+                    },120);
+                    beat=SystemClock.elapsedRealtime();
+                }
+            }
+        }
         if (command.equals("refresh")) {
             synchronized (mutex) {
                 if (owner!=null && !closed && active && initialized && visible && reader!=null &&

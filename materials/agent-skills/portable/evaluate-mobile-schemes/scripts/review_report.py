@@ -244,7 +244,9 @@ def summary(state, specs):
     kinds = Counter(basis(rows[rid]) for rid in tiers)
     human = human_scores(state)
     permitted = not state.get("halt") and not state.get("gate_pending")
-    return dict(kinds=dict(kinds), score=total(specs,tiers) if permitted else None,
+    import review_decision as decision
+    bounds=decision.score_bounds(state,specs) if decision.enabled(state) and permitted else {}
+    return dict(**bounds,kinds=dict(kinds), score=total(specs,tiers) if permitted else None,
                 human_count=len(human), revised_score=total(specs,{**tiers,**human}) if human and permitted else None)
 
 
@@ -345,6 +347,12 @@ def render(root, state, specs, stamp, classic=False, compact=True):
         lines += ["", "量表权重或档位上限不明确，保留逐项档位。"]
     else:
         lines += ["", "未判项不计零分，暂不计算全量总分。"]
+    if info.get("score_range") and (info["unjudged"] or info["provisional"]):
+        if info.get("assessed_contribution"):
+            lines+=["","已判项按全表权重贡献 "+info["assessed_contribution"]+"，含已标明的推断。"]
+        lines+=["","按总权重的可能区间 "+" 至 ".join(info["score_range"])+"。未判 "+
+                ("、".join(info["unjudged"]) or "无")+"。暂计已证档，高档未知 "+
+                ("、".join(info["provisional"]) or "无")+"。未判不作零分。"]
     if info["revised_score"]:
         lines += ["", "计入人工定档后的加权结果 " + info["revised_score"] + "，其余项沿用初评。"]
     if pictures:
@@ -466,7 +474,20 @@ def render(root, state, specs, stamp, classic=False, compact=True):
             details += ["跨应用动作　" + clean(name) + " · " + clean(note),""]
         if rid in humans:
             details += [f"**人工定档　{humans[rid]} 档**", ""]
-        if rid in plan:
+        if r.get("facts"):
+            details+=["**判档依据　"+clean(r["assessment"])+"**",""]
+            for key,fact in r["facts"].items():
+                rec=fact["record"]
+                details+=["- "+clean(key)+"　"+clean(rec["finding"])]
+                for name,label in (("equivalent","等效依据"),("attempts","已试"),("limit","受限"),("resume","恢复")):
+                    if rec.get(name):
+                        details.append("  - "+label+"　"+clean(rec[name]))
+                if key in r.get("stand",{}):
+                    voice=r["stand"][key]
+                    details+=["  - 待用户终审。助手意见 "+clean(voice["assistant"])+" · "+clean(voice["gap"])+
+                              "。主评意见 "+clean(voice["lead"])]
+            details+=[""]
+        elif rid in plan:
             rule, trial = plan[rid], r.get("tier3", {})
             details += ["**三档复查　" + trial.get("outcome","未完成") + "**　" +
                         "、".join(rule["types"]), "", "三档要求 · " + clean(spec["anchors"]["3"]), ""]

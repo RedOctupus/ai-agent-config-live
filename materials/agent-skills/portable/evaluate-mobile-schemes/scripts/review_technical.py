@@ -3,9 +3,9 @@ import mobile_review as m
 import review_flow_io as io
 import review_signals as signals
 
-RELEASE="3.2.0"
+RELEASE="3.3.0"
 PRIOR_DUAL=("3.1.0","3.1.1")
-DUAL_QWEN=(*PRIOR_DUAL,"3.1.2",RELEASE)
+DUAL_QWEN=(*PRIOR_DUAL,"3.1.2","3.2.0",RELEASE)
 TARGET=dict(providerInstanceId="codex",driverKind="codex",model="gpt-6.3-astra",
             options={"reasoningEffort":"xhigh"})
 need=m.need
@@ -74,16 +74,18 @@ def record(root,state,ref,*,receipt=None,result=None,basis=None):
             row.update(result=result,basis=basis,ack_at=m.now())
             return
         need(isinstance(receipt,dict),"需平台回执")
+        negative=("failed","cancelled","canceled","unknown")
+        failure=state.get("workflow_release")==RELEASE and m.text(basis)
         if "childThreadId" in receipt:
             validate_target(receipt,effort_for(state))
             thread=receipt["childThreadId"]
             status=receipt.get("status")
-            need(status in ("starting","queued","running","waiting","completed"),"技术委托未成功，交主会话核查")
+            need(status in ("starting","queued","running","waiting","completed") or failure and status in negative,"技术委托未成功，交主会话核查")
             need(row["initial"] or "taskId" in row,"续接先登记 t3_thread_send 回执")
         else:
             thread=receipt.get("threadId")
             status=receipt.get("delivery")
-            need(not row["initial"] and status in ("started","steered","queued") and m.text(receipt.get("runId")),
+            need(not row["initial"] and (status in ("started","steered","queued") or failure and status in negative) and m.text(receipt.get("runId")),
                  "续接须核同一技术助手和平台回执")
         need(m.text(thread) and tech.get("threadId",thread)==thread,"技术支持只可接续本单原会话")
         contact=root.parent/".mobile-contacts"/(root.name+".json")
@@ -94,10 +96,21 @@ def record(root,state,ref,*,receipt=None,result=None,basis=None):
         if not task and status in ("steered","queued") and not row["initial"]:
             task=tech.get("taskId")
         need(m.text(task) and row.get("taskId",task)==task,"任务回执缺失或不匹配")
+        need(row.get("failure_thread",thread)==thread,"失败回执的技术会话与本次不同，先核对原任务")
+        if status in negative:
+            # A failure is not evidence of delivery or permission to start a replacement.
+            if row.get("status")!="completed":
+                row.update(status=status,taskId=task,failure_thread=thread,failure_basis=basis[:240],
+                           failed_at=m.now(),previous_stage=row.get("previous_stage",row.get("status")))
+            return
+        previous=row.get("previous_stage") if row.get("status") in negative else None
         # A late completion for an earlier request must not change the current task.
-        if "taskId" not in row:
+        if "taskId" not in row or row.get("failure_thread") and not tech.get("threadId"):
             tech.update(threadId=thread,taskId=task)
-        if row.get("status")!="completed":
+        order={"starting":1,"queued":1,"steered":2,"started":2,"running":3,"waiting":3,"completed":4}
+        if row.get("status") in negative and previous and status!="completed":
+            return
+        if order[status]>=order.get(row.get("status"),0):
             row.update(taskId=task,status=status)
         if receipt.get("executedModel"):
             row["executedModel"]=receipt["executedModel"]

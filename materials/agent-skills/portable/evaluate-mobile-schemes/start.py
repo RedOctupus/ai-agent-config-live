@@ -1,4 +1,4 @@
-"""Unpack the v3.2.0 evaluation workspace without touching a global installation."""
+"""Unpack the v3.3.0 evaluation workspace without touching a global installation."""
 import argparse
 import hashlib
 import json
@@ -113,7 +113,7 @@ def main():
     files=payload()
     if args.prepare_hos:
         cache_agent(args.prepare_hos)
-    result={"version":"v3.2.0","checked_files":len(files),"environment":dependencies()}
+    result={"version":"v3.3.0","checked_files":len(files),"environment":dependencies()}
     if args.init:
         result.update(initialize(args.init,files))
     else:

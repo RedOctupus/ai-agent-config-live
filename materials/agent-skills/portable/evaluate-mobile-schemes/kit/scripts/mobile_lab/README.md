@@ -16,6 +16,8 @@ python3 -B scripts/mobile_lab/capture_setup.py plan --root "$R" --role lead --la
 python3 -B scripts/mobile_lab/capture_setup.py enable --root "$R" --role lead --label "$APP_LABEL" --user-approved "$REQUEST"
 ```
 
+**Android 35 可选同权恢复**　须本次明确同意同机冷启或已确认的取证进程崩溃后自动重绑，以及短暂切换到系统单应用选择页并核实首帧、无声短片。取得上述授权才可在 enable 带上与 plan 相同的 `--allow-rebind` 和对应 request。未指定时仍只授权当前任务。禁止套用其他机位或旧单许可。前台、安装件或授权不符先核实，不能重试选择或换用整屏录制。
+
 **鸿蒙 6.1.1 专机**　建机时运行 `python3 -B scripts/mobile_lab/harmony_machine.py lead --dedicated`，为助手另用 `assistant`。第一行是该角色的 MACHINE_DIR，第二行是供本单绑定的设备号。新机绑定后，上述 plan 和 enable 都须追加 `--dedicated "$MACHINE_DIR"`。本次许可须涵盖该机的投屏组件和完整设备画面，含键盘与系统弹窗。只用设备侧 Hypium，既不采 Mac 也不录音。须已备好与 `review_dedicated.AGENT` 摘要相符的 ARM64 组件 `~/Library/Caches/evaluate-mobile-schemes/uitest-<完整摘要>.so`。不合即停，不覆盖同名异版，不回退到 Mac 录制。每段原始帧上限 96 MiB，按短业务动作分段。核采集回执的 `clock`、`maxGap`（毫秒）、`arrival_s` 和真实画面，短暂状态与精确用时另证。
 
 鸿蒙目标包需用本单 `package hdc --artifact "$ARTIFACT" --install` 先核主评机首次安装，再绑定。若需启动已绑定的主入口、或在全新助手机上首次安装目标 HAP 并启动，两条命令都加 `--prepare-target`，授权说明要含对应操作。已有包身份不明时停止。辅助 HAP 属于本单本机位，配对令牌只落本机私有目录。

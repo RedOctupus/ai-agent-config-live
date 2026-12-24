@@ -312,13 +312,18 @@ class Board:
             rank=(0 if t.get("window") else 1 if t.get("onsite") and t["level"]==3 else
                   4 if t.get("expensive") else 3 if t["level"]==3 else 2)
             unlock=sum(1 for x in self.tasks.values() if key in x["after"] and x["status"]!="done")
-            eligible.append((rank,key not in protected,key!=self.data["focus"],-unlock,i,key))
+            from review_priorities import priority
+            eligible.append((priority(self,key,rank),key not in protected,key!=self.data["focus"],-unlock,i,rank,key))
         if not eligible:
             if audits:
                 return dict(task=None,goal="原助手核当版原件，保留现场，先处理其他缺口",reason="等待独立核查")
             return dict(task=None,goal="核实等待事件、外部前提或交当版",reason="暂无可执行项")
-        rank,*_,key=min(eligible)
+        *_,rank,key=min(eligible)
         t=self.tasks[key]
+        p=self.data.get("paths",{}).get(key)
+        if p and rank>=2:
+            return dict(task=key,goal=p["difference"],reason="优先验证单位时间内最可能改判的事实",
+                        next_step=p["step"])
         return dict(task=key,goal=t["goal"],reason=PRIORITIES[rank],
                     next_step=("先辨认对象与可能丢失的前提" if t.get("unclear") else
                                t.get("next_step") or t.get("strategy") or "结合画面与树核实可辨别结果"))

@@ -1,11 +1,11 @@
 # 移动端测评工作区
-<!-- mobile-sop:v3.2.0:agents -->
+<!-- mobile-sop:v3.3.0:agents -->
 
 从本工作区运行 `python3 -B scripts/mobile_skill_release.py sop`，续单加 `--root "$R"`。主会话读返回的 manager「助手接手与派单」和 contract。只执行本次委托，用户接管后所有机位停手。没有本机既有授权。与本单无关的材料、其他用户环境和历史评分不在范围内。
 
-**两路均由主会话在当前 T3 会话下直接用 `delegate_task` 异步派出。** 显式指定 `mode:"async"`，不另开顶层会话。首次派单前按平台规则核对能力，派单后核回执。路由或档位不可用就告知用户，不换模型、不降档。新单 v3.2 派单分工以下列 `target` 为准，技能的评分、三档、时限和停手规则照旧。
+**两路均由主会话在当前 T3 会话下直接用 `delegate_task` 异步派出。** 显式指定 `mode:"async"`，不另开顶层会话。首次派单前按平台规则核对能力，派单后核回执。路由或档位不可用就告知用户，不换模型、不降档。新单 v3.3 派单分工以下列 `target` 为准，保住硬门槛和易失现场后按改判价值选路，判档同步提交决定性事实，允许等效替代和有据推断，未判保留区间。
 
-- 新单主评、复查、模型改判和同批探索助手均用 OpenCode Qwen4 Max xhigh `{"providerInstanceId":"opencode","driverKind":"opencode","model":"evamux/qwen4-max","options":{"variant":"xhigh"}}`。主评和探索助手要分开委托。主评独立判档，探索助手独立试路、监测风险、逐件核对主评所看图像和录像，无评分权。
+- 新单主评、复查、模型改判和同批探索助手均用 OpenCode Qwen4 Max xhigh `{"providerInstanceId":"opencode","driverKind":"opencode","model":"evamux/qwen4-max","options":{"variant":"xhigh"}}`。主评和探索助手要分开委托。主评独立判档，探索助手独立试路、监测风险、独立审核决定性原件与操作，无评分权。
 - **唯一子委托例外**　随单明确授权主评遇技术问题时按[主评模板](templates/mobile-review/LEAD.md)以 `delegate_task` 异步开一名 GPT-6.3 Astra xhigh 技术支持 `{"providerInstanceId":"codex","driverKind":"codex","model":"gpt-6.3-astra","options":{"reasoningEffort":"xhigh"}}`。仅主评按需派出，同单复用。只读诊断，无设备和评分权，不再转派。原委托继续按开工版本。
 
 **后台助手默认开新机探索。** 新建机位需当前用户许可。主会话派单时为探索助手准备全新独立模拟器，写明专用机位、数据目录、端口和原时限，不继承其他环境授权。主评初始化后尽早启动探索，核实连接与实际操作。不得借用主评或用户设备。用户另有限制时按其要求执行。机位确实不可用时说明原因，先做本地支持，恢复后在原时限内接续原助手。

@@ -18,7 +18,7 @@ need=m.need
 
 def required(b,key,claim):
     t=b.tasks[key]
-    if (claim["record"]["outcome"]!="verified" or t["gate"] or t["level"]==3 or
+    if (claim.get("decisive") or claim["record"]["outcome"]!="verified" or t["gate"] or t["level"]==3 or
         m.text(claim.get("statement",{}).get("inferred")) or
         t.get("condition",{}).get("kind") in ("effect","timing") or
         any(row["form"] in ("video","image") for row in claim["evidence"]["records"])):
@@ -46,6 +46,8 @@ def review_gap(b,key,claim,checks):
         return "原助手先核原件，再对照本条主张"
     v["audited"][key]=dict(version=claim["id"],known=receipt["known"],basis=receipt["basis"],
                            decision=receipt["decision"],gap=receipt.get("gap"),next=receipt.get("next"))
+    if receipt["decision"]=="interpretation" and v.get("stances",{}).get(key,{}).get("version")==claim["id"]:
+        return None
     if receipt["decision"]!="fits":
         return receipt["gap"]+" · "+receipt["next"]
     return None
@@ -54,12 +56,16 @@ def review_gap(b,key,claim,checks):
 def release(b,state,checks):
     v=b.data["verification"]
     v.pop("sweep",None)
-    if v["open"] or not all(state["items"].get(k,{}).get("tier") is not None for k in v["source"]["items"]):
+    if v["open"] or not all(state["items"].get(k,{}).get("tier") is not None or
+                             state["items"].get(k,{}).get("assessment")=="未判" for k in v["source"]["items"]):
         return
     versions={key:t.get("accepted") for key,t in b.tasks.items()}
     version=digest([b.data["scope"],versions,v["audited"],b.data["control"],
                     list(b.data["ops"]),v.get("merged"),v.get("asset"),v.get("declined",{})]+
                    ([v["looked"]] if v.get("looked") else []))
+    if "stances" in v:
+        version=digest([version,v["stances"],{k:[row.get("tier"),row.get("assessment")]
+                        for k,row in state["items"].items()}])
     v["sweep"]=dict(version=version,conditions=list(b.tasks),examined=list(v["audited"]))
     decision=checks.get("sweep-"+version,{})
     if not decision:
@@ -73,7 +79,7 @@ def release(b,state,checks):
 
 def neutral(root,row,copy_file):
     sha=row["sha"]
-    path=root/row["file"]
+    path=(m.report.original(root,m.snapshot(root)[0],row["file"]) if row["file"].startswith("source/") else root/row["file"])
     suffix=path.suffix.lower()
     if suffix not in {".xml",".json",".mp4",".mov",".png",".jpg",".jpeg",".webp",".log",".txt",".kt",".java",".swift"}:
         suffix=".bin"
@@ -184,7 +190,24 @@ def already_known(prior,key,current):
 
 
 def observe(b,root,state,rows,thread,items):
-    pending=packets(b,root,state,rows,tickets=items)
+    refs={}
+    for group,record in items.items():
+        for ref in map(str.strip,group.split(",")):
+            need(ref and ref not in refs,"请核对重复或空的核证编号")
+            refs[ref]=record
+    pending=packets(b,root,state,rows,tickets=refs)
+    for group in items:
+        if "," not in group:
+            continue
+        need(state.get("workflow_release")=="3.3.0","仅新版支持合并观察")
+        markers=set()
+        for ref in map(str.strip,group.split(",")):
+            packet=pending.get(ref)
+            need(packet and not packet.get("observation_only"),"合并观察仅适用于当前未披露的判档依据")
+            markers.add(digest(sorted([(r["ref"],r.get("intervals"),r.get("times"))
+                                       for r in packet["files"]])))
+        need(len(markers)==1,"原件或区间不同，依次核对适用范围")
+    items=refs
     questions=material_source.prior_questions(root,state)
     prior=tuple(rows.values())  # No response has been visible inside this submission.
     result={}
@@ -240,7 +263,9 @@ def conclude(b,rows,thread,items):
         need(ref in v["audit_due"] and prior and prior["thread"]==thread and "decision" not in prior,
              "原助手须先按本版原件登记所见，同争议无新增材料不重复对照")
         decision=record.get("decision")
-        need(decision in ("fits","mismatch","uncertain") and m.text(record.get("basis"))
+        need((decision in ("fits","mismatch","uncertain") or
+              decision=="interpretation" and v["claims"][v["audit_due"][ref]].get("decisive")
+              and not b.tasks[v["audit_due"][ref]]["gate"]) and m.text(record.get("basis"))
              and record["basis"].strip() not in {"同意","赞同","一致","与主评一致","判断相同"},
              "对照原句与独立所见，写明适用依据")
         prior.update(decision=decision,basis=record["basis"],reviewed=m.now())

@@ -1,4 +1,4 @@
-# v3.2 现场速查
+# v3.3 现场速查
 
 只读自己的部分。沿用随单函数和原时钟。命令以本单 R 为根，证据用相对路径。已有 `init` 和 `bind` 先查状态，不重开。
 
@@ -14,7 +14,7 @@
 
 ## 两台机共用操作方式
 
-Android 用 `adb`，鸿蒙把下例两处平台参数都换成 `hdc`。鸿蒙限已校准的 DevEco 5.1.1（API 19）专机，按本单授权自动确认指定窗口。换机、换窗、授权异常或静止间隔不明要停下核对。不得改录桌面或其他窗口。
+Android 用 `adb`，鸿蒙把下例两处平台参数都换成 `hdc`。鸿蒙 5.1.1 只录已授权的指定窗口，6.1.1 仅另获整机许可的专机可录完整设备画面。换机、换窗、授权异常或静止间隔不明要停下核对。不得改录桌面或其他窗口。
 
 先看树，以真实唯一控件为目标。主评运行下例，助手将首行换成 `assist explore adb --id R1 --input - <<'PY'`。脚本是受限 Python，禁止原始 shell、外部设备工具和独立采集。图、树与视频在对应机位落盘。仅在本单机位授权范围内采集，正式单缺授权先报主会话。保护高成本三档按 [FLOW](FLOW.md) 做。
 
@@ -30,10 +30,21 @@ PY
 - 对连续可判的同类变化，一次脚本内 `batch("加一",field="prefix:数量",values=["数量 1","数量 2","数量 3"],protect=["固定控件"])`。首例核实后逐轮比对，字段前后均须可读。也可用 `tap("加一",expect={"prefix:数量":"数量 1"},protect=["固定控件"])`。计数行会变字且没有固定 ID 时，用唯一的 `prefix:` 核整行新值。读回异常立停，先看 attempts、remaining 和末态。没核过效果的操作只算发出。
 - 长回执折叠中段，原件看返回的 log、attempts、media。主评原件在 R，助手在 A/samples。未决用 [恢复流程](FLOW.md#未决与恢复)。若工具不返回预期结构，先查报错与原件，不重复发令。
 
+## 短窗与同机恢复
+
+Android 已绑定本包，受管 `review_mobile launch adb --id R1 --activity .MainActivity` 启动。确需同机冷启才加 `--cold --why "业务理由"`，题面公开的字符串参数可用 `--extras 文件`。不清数据。回执丢失用 `--check` 读回，别重复启动。只在同机、同包、同角色、同期限且另有恢复许可时自动重绑单应用。未决、接管、保护现场、授权不明时不切换。不用裸设备命令。工具报错看 [FLOW](FLOW.md#求助与回执)。
+
+极短布尔切换可在受管 Android 脚本首步用下例。限交付 `instruction.md` 独立标题声明的 `files/名称.json` 和唯一可点击原生 ID。先核本机真实字段、前台和起态。每次发出都独立读回。保护字段变化、反馈不符或只完成一侧即停。未决先读回，不能整段重跑。
+
+```python
+print(pulse("id:pause",file="files/state.json",field="paused",start=True,protect=["screen","seed"],ms=160))
+print(snapshot("files/state.json",fields=["tick","paused"]))
+```
+
+单次反转用 `toggle`，参数同上，省略 ms。ms 只是中间停留时间，按实际记录核时。短窗优先连续原片和公开字段，避免为传图错过时点。不同步数的结果不可当同一步对照。
+
 ## 仅主评
 
-1. `review_mobile task --id R1 --brief` 看当题。主评打开真实截图和原片，`review_mobile frames evidence/…/record.mp4` 可定位原帧。按 [判档格式](FIELD-RULES.md#判一项交一条) 先 put，含原件、看过的 checked_media 和 tier3 的 action、outcome、checks。前后截图要挂同一动作两端，录像另挂。交付缺失需核完整交付范围和内嵌位置，不能用文件清单否定界面或时序。
-2. 用 `review_mobile flow verify --input -` 给 `{"items":{"R1":{"outcome":"verified","op":"实际操作号","finding":"本机可见结果"}}}`。条件编号看 tasks，同题首个二档为 R1、首个三档 R1.3，其余以档位和 key 区分。跨题加 relevance。多个操作用按时序的 ops 数组。自动附前后树和本项已目验的操作画面，其他原件用 `refs:[{"file":"evidence/…","at":"L1-L3"}]`，视频同时给 `"at":"0–2 秒","interval":[0,2]`，按原片实长填写。主张只涉一句时可加 excerpt，原样摘录 observed 或 inferred。以 checked 的 gap 和 attention.open 查漏，可单补。主评主动单拍、显式取帧和 `flow fact` 选用的图或片也送原助手补看。另行看过的原件登记到对应事实或判稿，不能凭补看代替主张核证。
-3. 反例 counter 另给 premise、scope、conflict，须有该版三档实际引用的原件。确实受阻用 limited、blocked 或 exempt，给 premise、attempts、limit、resume 和原件。同题同档或下档必要前提已经核实失败，后续确实无法测时用 `{"outcome":"prerequisite","via":"R1.3","premise":"为何必需","finding":"因此哪些未执行"}`。仍交助手核原件，勿把未执行写成反例。任选路径要全部排除，必需条件有一项确实失败即可。候选反例等助手独立核，不送主评自审。试助手方法后在 verify 加 method 编号。拒绝用 flow handle 给 ref、decision=decline、premise、reason、instead、evidence 路径数组。原条件仍须验证。
-4. 本机采集授权失败先报主会话。仍无合法路径时，在判稿保留 visual_gap。仅对受阻条件随例外附 `media_limit`，如 `{"operation":"本条件采集失败的操作号","missing":["video"]}`。缺图另列 image。原助手核后只结束适用的受阻部分，授权或现场变化要重核。
-5. `status` 看 attention.verification 的 open、methods、audited。缺口仍可处理就继续，等待助手时优先其他工作。`flow ack` 只收求助事件号。`.media` 按缺口补引用，视频区间不越实际时长。保留旧草稿所需内容后才可用 `--reset --extend` 从原判增补。提前 `finish` 要求原助手完成最后查漏。到点交当版，不补测。
+1. `review_mobile task --id R1 --brief` 核本题和成功标志。按原件实际所见，`review_mobile frames evidence/…/record.mp4` 可定位帧。参考 [判档格式](FIELD-RULES.md#判一项交一条)，一次 `put` 提交 tier、why、facts。首个二档条件一般是 R1，首个三档为 R1.3，以 `flow detail` 为准。一次操作的两端可用一个 op，决定性的截图或片段用 refs。缺授权保留障碍和已有原件，旧格式的 media_limit 无需搬入 facts。
+2. 助手核证自动排队。确实采用时在对应事实加 method 编号，用收到建议后同一对象的本机操作核验。独立走通直接交实证。拒绝建议用 `flow handle` 给 ref、decision=decline、premise、reason、instead、evidence 路径数组。核 `verification.progress` 和 `attention.open`，只补能改变结论的缺口。无法判断保留未知。解释不同交用户裁决，事实冲突先核实。
+3. 当版查漏通过且继续实测无价值，`finish --note` 写理由。到点交当版，不补采。

@@ -136,6 +136,9 @@ class Session:
 
     def inspect(self,step,shot=False):
         self.check()
+        if not self.reads and self.capture and any(s["op"]!="read" for s in self.steps):
+            from review_rebind import ensure
+            ensure(self.root,self.state,self.device,self.check)
         self.reads+=1
         step["sample_started"]=m.now()
         if shot and not (self.capture and self.capture.projector):
@@ -196,7 +199,7 @@ class Session:
                 self.capture.after(step)
             after=step.get("after")
             self.flow.complete(step["operation"],after,step["outcome"],reason=step.get("reason"),
-                               gesture=step.get("gesture"),valid=after is not None and self.tree==after and after!=step.get("before"))
+                               gesture=step.get("gesture"),returned=step.get("sent"),valid=after is not None and self.tree==after and after!=step.get("before"))
         if self.capture:
             # The projection lane creates its own files after the tree read.
             # Include both in the same index used by bundle, replay and repeat.

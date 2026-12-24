@@ -317,7 +317,7 @@ class TwoRoles(Candidate,unittest.TestCase):
                     premise="首笔货物在港",steps="点发运一箱",success="实际交付增加一",
                     expires="航线中断或离开货运页"))["ref"]
 
-    def local_result(self,*,late=False,cite=False,conflict=False):
+    def local_result(self,*,late=False,cite=False,conflict=False,decisive=False):
         from test_review_verification import AuditCase
         def board():
             device=Freight(None)
@@ -337,14 +337,17 @@ class TwoRoles(Candidate,unittest.TestCase):
         if late:
             ref=send_route()
         result="合法空位变为电脑风机，玩家仍为 0" if conflict else "空位变成玩家风机，玩家数由 0 到 1"
-        self.grade(observed=result)
         record=dict(outcome="verified",op=op,finding=result)
         if cite:
             record["method"]=ref
         if conflict:
             record.update(outcome="counter",premise="玩家操作合法空位",scope="核对该格和玩家数量",
                           conflict="本应归玩家的风机实际归电脑")
-        self.assertNotIn("gap",self.verify(R6=record)["R6"])
+        if decisive:
+            self.put(R6=dict(tier=2,why=result,facts={"R6":record}))
+        else:
+            self.grade(observed=result)
+            self.assertNotIn("gap",self.verify(R6=record)["R6"])
         packets=self.assist("inspect")["packets"]
         self.assertTrue(packets)
         self.assist("observe",data=dict(items={k:AuditCase.observe(self,p,boundary=result) for k,p in packets.items()}))
@@ -353,6 +356,11 @@ class TwoRoles(Candidate,unittest.TestCase):
         view=self.status()
         self.assertNotIn("R6",view["open"])
         return view["methods"][ref]
+
+    def test_decisive_fact_preserves_method_attribution_after_real_local_use(self):
+        r=self.local_result(cite=True,decisive=True)
+        self.assertEqual(r["action"],"verified")
+        self.assertTrue(r["issued"])
 
     def test_a_success_after_receipt_without_citation_has_unknown_attribution(self):
         self.assertEqual(self.local_result()["action"],"unattributed")

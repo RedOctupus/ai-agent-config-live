@@ -1501,7 +1501,7 @@ def _review_retest(state, specs, budget, entries):
     times = {}
     for rid, old, at in reversed(state.get("changes", [])):
         if gate:
-            changed = old.get("tier3") != rows[rid].get("tier3")
+            changed = (old.get("tier3"),old.get("assessment")) != (rows[rid].get("tier3"),rows[rid].get("assessment"))
         else:
             # The old format only timestamped changes to the second. Do not
             # attribute ambiguous edits during initial coverage to a retest.
@@ -1536,6 +1536,9 @@ def _review_retest(state, specs, budget, entries):
         if gate:
             trial = row.get("tier3") or {}
             info = dict(pending=rid in pending)
+            if row.get("assessment") in ("推断","高档未知","未判"):
+                info["reason"]=row.get("inferred") or row.get("gap") or " · ".join(dict.fromkeys(
+                    c["record"]["limit"] for c in row["facts"].values() if c["record"].get("limit")))
             status = accepted.get(rid, "待复测")
             if info["pending"] and trial:
                 # Older records may claim a pass that the current audit rejects.
@@ -1548,7 +1551,7 @@ def _review_retest(state, specs, budget, entries):
             if rid in gate.get("review_order",[]):
                 info["reason"] = "跨轮事件序号相同，请核对每轮的独立动作与原件。"
             info["status"] = status
-            if trial and latest.get("id") == rid and latest.get("kind") != "人工复核" and rid not in times:
+            if (trial or row.get("assessment")) and latest.get("id") == rid and latest.get("kind") != "人工复核" and rid not in times:
                 # A record submitted with the very first judgement has no previous row.
                 if not any(change[0] == rid for change in state.get("changes", [])):
                     times[rid] = latest.get("at")
@@ -1565,7 +1568,7 @@ def _review_retest(state, specs, budget, entries):
             info = dict(status=status, pending=not added, previous=before.get("tier"),
                         added=new_files if added else [])
             done += int(added)
-        if times.get(rid) and (row.get("tier3") if gate else not info["pending"]):
+        if times.get(rid) and ((row.get("tier3") or row.get("assessment")) if gate else not info["pending"]):
             info["at"] = times[rid]
             recent.append(dict(id=rid, at=times[rid]))
         item["retest"] = info
@@ -1597,6 +1600,18 @@ def _review_state(workspace, discussion=None):
         raise ValueError("复核量表变化")
     entries, hard_items, alerts = {}, [], []
     budget["user_control"] = user_controls(workspace)
+    if state.get("workflow_release")=="3.3.0":
+        from review_progress import compact
+        v=budget.setdefault("verification",{})
+        v["progress"]=compact(v)
+        if not v["progress"]["known"]:
+            alerts.append(dict(kind="核证待核",severity="warn",message=v["progress"]["warning"]+" · "+v["progress"]["entry"]))
+        if v.get("support_warning"):
+            alerts.append(dict(kind="回执待核",severity="warn",message=v["support_warning"]))
+        for ref,ticket in (v.get("support") or {}).items():
+            if not ticket["verified"] and not (state.get("closed") or state.get("halt")):
+                alerts.append(dict(kind="技术支持",severity="warn" if not ticket["delivered"] else "info",
+                   message=" · ".join((ticket["id"],ref[:8],ticket["stage"],ticket["owner"],ticket["impact"],ticket["next"]))))
     if state.get("task_clock"):
         from review_task_time import snapshot as task_snapshot
         budget["task_time"] = task_snapshot(workspace,state,specs)
@@ -1632,7 +1647,10 @@ def _review_state(workspace, discussion=None):
             hard_items.append(rid)
         item = entries[rid] = _empty_item()
         if state.get("verification"):
-            item["condition_gaps"]={k:v for k,v in state["verification"]["open"].items() if k.split(".")[0]==rid}
+            v=state["verification"]
+            item["condition_gaps"]={k:reason for k,reason in v.get("open",{}).items() if k.split(".")[0]==rid}
+            if v.get("progress",{}).get("known"):
+                item["evidence_state"]=v.get("items",{}).get(rid)
         if budget.get("depth_pilot"):
             plan = budget["depth_pilot"]
             item.update(script_first=rid in plan["script_first"], revisit=rid in plan["candidates"])
@@ -1655,10 +1673,18 @@ def _review_state(workspace, discussion=None):
         focus, rest = selection(row, clips.get(rid), picks.get(rid, ()), pictures=True)
         item["visual_gap"] = row.get("visual_gap","")
         item["unchecked_media"] = rid in budget["visual"]["unchecked"]
-        item["screenshot_requirements"] = visual.picture_requirements(specs[rid])
+        item["screenshot_requirements"] = [] if row.get("facts") else visual.picture_requirements(specs[rid])
+        item["assessment"]=row.get("assessment")
+        item["stand"]=row.get("stand")
+        locations={}
+        for key,fact in row.get("facts",{}).items():
+            for ref in fact["record"].get("refs",[]):
+                if "interval" in ref:
+                    place=(tuple(ref["interval"]),ref["at"])
+                    locations.setdefault(ref["file"],{}).setdefault(place,[]).append(key)
         item["missing_screenshot"] = rid in budget["visual"]["no_screenshot"]
         item["lacks_movie"] = rid in budget["visual"]["no_recording"]
-        item["lacks_image"] = (rid in budget["visual"]["no_visual"] and not any(visual.still(n) for n,_ in focus))
+        item["lacks_image"] = (not row.get("facts") and rid in budget["visual"]["no_visual"] and not any(visual.still(n) for n,_ in focus))
         positions = {name:i for i,name in enumerate(raw["items"].get(rid,{}).get("evidence",{}))}
         for order, (name, caption) in enumerate(focus + rest):
             path = original(workspace, state, name)
@@ -1671,7 +1697,8 @@ def _review_state(workspace, discussion=None):
                 ok = bool(exists and url and name.startswith("evidence/") and path.resolve() == path)
             if not ok:
                 alerts.append(dict(kind="原件缺失", severity="warn", message=rid+" · "+name))
-            item["artifacts"].append(dict(path=name, exists=ok, caption=caption,
+            ranges=[dict(interval=list(i),at=a,tasks=keys) for (i,a),keys in locations.get(name,{}).items()]
+            item["artifacts"].append(dict(path=name, exists=ok, caption=caption, locations=ranges,
                                           featured=order < len(focus), media=media_label(name),
                                           local_path=str(path) if ok else None,
                                           url=quote(url) if ok else None, kind=path.suffix[1:].lower()))
@@ -2648,7 +2675,13 @@ function renderReview(d){
     metrics.classList.toggle("pair",!t);
     const first=metric(metrics,"逐项判档",r.judged,d.rubric.count,"项已判");
     track(first,"已判档",r.judged,d.rubric.count);
-    if(r.visual){
+    const vp=r.verification?.progress;
+    if(vp){
+      first.appendChild(txt("div",vp.known ?
+        "已关联 "+vp.linked+" 项　助手已核 "+vp.reviewed+" 项　有缺口 "+vp.gaps+" 项" :
+        "核证待核 · "+vp.entry,vp.known?"stat-line":"warn-text"));
+      if(vp.known) first.appendChild(txt("div","共 "+vp.conditions+" 条条件 · "+vp.open+" 条待处理记录 · "+vp.due+" 条待助手核实","metric-note"));
+    } else if(r.visual){
       const v=r.visual;
       first.appendChild(txt("div","业务截图 "+v.images.length+" 项　连续视频 "+v.recordings.length+" 项　待核画面 "+v.review_needed.length+" 项","stat-line"));
     }
@@ -2667,6 +2700,11 @@ function renderReview(d){
         line.appendChild(part);
       }
       score.appendChild(line);
+    }
+    if(r.score_range && (r.unjudged?.length || r.provisional?.length)){
+      if(r.assessed_contribution) score.appendChild(txt("div","初评已判项贡献 "+r.assessed_contribution,"stat-line"));
+      score.appendChild(txt("div","初评可能区间 "+r.score_range.join(" – "),"stat-line"));
+      score.appendChild(txt("div","高档未知 "+(r.provisional?.length||0)+" 项 · 未判不计零","metric-note"));
     }
     if(r.revised_score) score.appendChild(txt("div","初评 "+(r.score||"—")+" · 人工定档 "+r.human_count+" 项","metric-note"));
     renderActivityStrip(d);
@@ -2808,6 +2846,9 @@ function filterMatch(key, it, r, derived){
   if(key==="retest") return !!r.retest;
   if(key==="open") return !!(r.retest && r.retest.pending);
   if(key==="recorded") return !!(r.retest && !r.retest.pending);
+  if(key==="linked") return r.evidence_state?.linked===true;
+  if(key==="reviewed") return r.evidence_state?.reviewed===true;
+  if(key==="evidenceGap") return !!r.evidence_state?.gaps?.length;
   if(key.startsWith("state-")) return !!(r.retest && r.retest.status===key.slice(6));
   if(key === "hard") return !!it.hard_gate;
   if(key === "infer") return !!r.inferred;
@@ -2852,6 +2893,7 @@ function renderReviewFilters(d){
     chips.push(["objections","反证待核"]);
     choices.unshift(["discussed","全部反证"]);
   }
+  if(d.review.verification?.progress?.known) choices.push(["linked","证据已关联"],["reviewed","助手已核"],["evidenceGap","核证有缺口"]);
   if(d.review.task_time?.observe_only) choices.push(["overdue","超出预估"]);
   else if(d.review.task_time?.items) choices.push(["overdue","超出宽限"],["buffer","缓冲内"]);
   if(d.review.depth_pilot) choices.push(["timed","时机敏感"],["revisit","三档复测候选"]);
@@ -2920,7 +2962,7 @@ function renderReviewList(d){
   const inactive=d.review.closed || !d.review.remaining || d.review.user_control;
   const signature=JSON.stringify([S.filter,!!t,!!d.review.task_time?.items,inactive,items.map(it=>{
     const r=rec[it.id];
-    return [it.id,it.title,it.dimension,it.hard_gate,r.present,r.tier,r.human_tier,r.basis,r.retest && r.retest.status,hasPendingNote(it.id)];
+    return [it.id,it.title,it.dimension,it.hard_gate,r.present,r.tier,r.human_tier,r.basis,r.retest && r.retest.status,r.evidence_state,hasPendingNote(it.id)];
   })]);
   const selectedChanged=box.dataset.selected!==S.selected;
   if(box.dataset.key!==signature){
@@ -2940,6 +2982,13 @@ function renderReviewList(d){
       }
       const label=txt("span","","task-label");
       label.appendChild(txt("span",shortTitle(it),"item-name"));
+      const check=r.evidence_state;
+      if(check){
+        const stage=check.reviewed?"助手已核":check.linked?"已关联":"待关联";
+        const note=stage+(check.gaps.length?" · "+check.gaps.length+" 条待核":"");
+        label.appendChild(txt("span",note,"muted"));
+        b.title+=" · "+note;
+      }
       if(d.review.task_time?.items) label.appendChild(txt("span","","task-sub"));
       b.append(txt("span",it.id,"rid"),label,grade(r));
       b.appendChild(r.retest ? statusMark(r.retest.status) : txt("span",t?"—":r.basis||"—","muted"));
@@ -3023,6 +3072,16 @@ function evidenceGrid(arts){
       wrap.appendChild(zoom); wrap.appendChild(link("原图 ↗", a.url));
     } else if(a.url && (a.media || ["mp4", "webm"].includes(kind))){
       const v = document.createElement("video"); v.src = a.url; v.controls = true; v.preload = a.featured === false ? "none" : "metadata"; v.className = "ev-vid";
+      if(a.locations?.length){
+        const jump=sec=>{v.pause();v.currentTime=sec;};
+        v.addEventListener("loadedmetadata",()=>jump(a.locations[0].interval[0]),{once:true});
+        for(const loc of a.locations){
+          const b=txt("button",loc.tasks.join(" / ")+"　"+loc.interval.join("–")+" 秒","path");
+          b.type="button"; b.title=loc.at;
+          b.addEventListener("click",()=>jump(loc.interval[0]));
+          wrap.appendChild(b);
+        }
+      }
       wrap.appendChild(v); wrap.appendChild(document.createElement("br")); wrap.appendChild(link("打开视频 ↗", a.url));
     } else if(a.url){
       wrap.appendChild(link(a.kind + " 文件 ↗", a.url));
@@ -3299,6 +3358,13 @@ function renderDetail(d){
     if(r.inferred) box.appendChild(txt("p","推测　"+r.inferred,"warn-text"));
   }
   if(d.review){
+    if(r.evidence_state){
+      const p=r.evidence_state;
+      box.appendChild(txt("div",[p.graded?"已初判":"未判",p.linked?"证据已关联":"待关联",p.reviewed?"助手已核":"待核证",r.assessment].filter(Boolean).join(" · "),"stat-line"));
+    }
+    for(const [key,voice] of Object.entries(r.stand||{})){
+      box.appendChild(txt("p",key+" 待终审。助手　"+voice.assistant+" · "+voice.gap+"。主评　"+voice.lead,"warn-text"));
+    }
     if(r.screenshot_requirements?.length) box.appendChild(txt("div","量表要求的截图　"+r.screenshot_requirements.join("、"),"muted"));
     if(r.unchecked_media) box.appendChild(txt("div","待执行方逐件目验和选图","warn-text"));
     for(const [key,gap] of Object.entries(r.condition_gaps||{})) {

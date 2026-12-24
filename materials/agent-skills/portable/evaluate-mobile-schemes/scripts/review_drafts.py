@@ -11,7 +11,7 @@ from review_objections import digest, revision, scope
 from review_rounds import count
 
 need = m.need
-FIELDS = {"tier","why","observed","inferred","gap","follow","cause","review","issue","visual_gap",
+FIELDS = {"facts","amend","stand","tier","why","observed","inferred","gap","follow","cause","review","issue","visual_gap",
           "evidence","tier3","retire_media","external","add_media","checked_media"}
 CLIP = re.compile(r"evidence/clip-[a-z0-9_]+/(native|window)\.mp4")
 MAX_BYTES = 2 * 1024 * 1024
@@ -63,6 +63,10 @@ def discard(root,rid):
 
 
 def names(row):
+    if isinstance(row.get("facts",row.get("amend")),dict):
+        for item in row.get("facts",row.get("amend")).values():
+            if isinstance(item,dict) and isinstance(item.get("refs"),list):
+                yield from (r.get("file") for r in item["refs"] if isinstance(r,dict))
     for key in ("evidence","add_media"):
         if isinstance(row.get(key),dict):
             yield from row[key]
@@ -86,6 +90,17 @@ def store(root,state,rid,patch,*,reset=False):
             order = list(dict.fromkeys(value))
         elif value is None and key!="tier":
             row.pop(key,None)
+        elif key in ("facts","amend"):
+            need(isinstance(value,dict),"按条件号提交事实")
+            merged={}
+            for record in (row.get(key,{}),value):
+                for group,fact in record.items():
+                    for task in map(str.strip,group.split(",")):
+                        if fact is None:
+                            merged.pop(task,None)
+                        else:
+                            merged[task]=fact
+            row[key]=merged
         elif key in ("evidence","add_media","external"):
             need(isinstance(value,dict),key+" 需要原件路径和查看说明")
             mapping = row.setdefault(key,{})
@@ -111,6 +126,9 @@ def store(root,state,rid,patch,*,reset=False):
 def checklist(root,state,specs,rid,row,waiting_for=()):
     """Independent diagnostics. record_items remains the authority even if this check passes."""
     problems = []
+    if row.keys() & {"facts","amend","stand"}:
+        # The decision validator checks all conditions together, including staged refs.
+        return problems
     previous = state["items"].get(rid,{})
     gate = m.hard(specs[rid])
     if "tier" in row and row["tier"] is not None and not m.text(row.get("why")):
@@ -219,7 +237,8 @@ def confirm(root,state,specs,args):
         row = dict(data["row"])
         if previewed["view"]:
             need(args.viewed,"请逐件回看并核对本题效果，再显式加 --viewed")
-            row["checked_media"] = previewed["view"]
+            if not ("facts" in row or "amend" in row or "stand" in row):
+                row["checked_media"] = previewed["view"]
         if not m.hard(specs[rid]) and not row.get("external"):
             from review_bundle import stamp
             row["_bundle"]=stamp(root,state,rid,row)
@@ -290,10 +309,10 @@ def after_put(root,state,specs,batch,errors,result,*,confirmed=False):
         try:
             if rid not in errors:
                 draft = get(root,state,rid)
-                if draft and (confirmed or covers(draft,row,state["items"].get(rid))):
+                if draft and (confirmed or row.get("facts") or row.get("amend") or covers(draft,row,state["items"].get(rid))):
                     discard(root,rid)
             elif isinstance(row,dict):
-                details = checklist(root,state,specs,rid,row)
+                details = [errors[rid]] if "facts" in row or "amend" in row else checklist(root,state,specs,rid,row)
                 if not m.hard(specs[rid]) and "_bundle" not in row and not get(root,state,rid):
                     store(root,state,rid,row,reset=True)
                     details.append("原输入保留为草稿。draft --input 可只给变化字段，核后再确认。")

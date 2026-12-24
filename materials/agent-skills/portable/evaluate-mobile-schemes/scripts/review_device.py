@@ -46,6 +46,9 @@ class Device:
 
     def run(self,*cmd,timeout=5):
         self.guard()
+        allowed={"shell","exec-out","pull","install","forward","get-state"} if self.adb else {"shell","file","install","fport"}
+        need(len(cmd)>3 and cmd[:3]==self.prefix and cmd[3] in allowed,
+             "设备通道、机位或操作不属于当前受管委托，未发令")
         until=time.monotonic()+timeout
         with subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE) as job:
             try:

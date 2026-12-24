@@ -9,7 +9,7 @@ from review_flow_evidence import Proofs
 from review_objections import digest
 
 READ=("next","detail","recover","source","history","export","diff")
-ACTIONS=(*READ,"propose","compare","reuse","plan","scene","watch","wait","wake","defer",
+ACTIONS=(*READ,"path","propose","compare","reuse","plan","scene","watch","wait","wake","defer",
          "restore","block","attempt","request","fact","cite","challenge","invalidate","sample","resolve",
          "ack","delivery","tech","preserve","route","not-applicable","verify","handle","supplement","carry")
 need=m.need
@@ -37,7 +37,7 @@ def sync(root,state,specs):
             if rid not in specs or d["grades"].get(rid,{}).get("revision")==digest(row):
                 continue
             trial=row.get("tier3") or {}
-            verdict=trial.get("outcome")
+            verdict=row.get("assessment") or trial.get("outcome")
             tested=verdict in ("通过","反例","前提失败")
             if row.get("tier") is not None:
                 b.grade(rid,row["tier"],tested)
@@ -154,6 +154,8 @@ def card(root,state,specs,*,scene="continue",result=None,b=None):
     elif pending:
         choice.update(task=d["ops"][pending]["task"],goal="先读回上次操作，确认是否已生效",
                       next_step="核实对象和新原件，用 flow resolve 消除未决状态")
+        if d["ops"][pending].get("method")=="launch":
+            choice["next_step"]="仅用 launch adb --id "+choice["task"]+" --check 核前台。不得重新启动"
         notes.append("效果未确认，禁止重复发令")
     elif not state.get("identity"):
         choice.update(goal="核实交付和安装身份",next_step="完成本轮安装回读和 bind")
@@ -191,6 +193,17 @@ def card(root,state,specs,*,scene="continue",result=None,b=None):
             short_result=op.get("reason") or short_result
     card=dict(**choice,scene=scene,result=short(str(short_result)),notices=[],epoch=b.epoch,
               unconfirmed=pending,mode=d["mode"],managed="仅受管入口",detail="flow detail")
+    if not paused and not pending and key and state.get("workflow_release")=="3.3.0":
+        from review_priorities import advice as path_advice
+        try:
+            card["path"]=path_advice(root,state,specs,b,key)
+            if card["path"].get("advice"):
+                notes.append(card["path"]["advice"])
+        except (OSError,TypeError,ValueError,KeyError) as exc:
+            card["path"]=dict(time=None,warning="计时未知，按原截止继续。"+str(exc))
+    if state.get("workflow_release")=="3.3.0":
+        from review_ownership import busy
+        card["device_work"]=busy(root)
     card["goal"]=short(card["goal"])
     if "next_step" in card:
         card["next_step"]=short(card["next_step"])
@@ -235,6 +248,13 @@ def card(root,state,specs,*,scene="continue",result=None,b=None):
     if "verification" in d:
         from review_verification import summary
         current=summary(b)
+        if state.get("workflow_release")=="3.3.0":
+            from review_progress import compact
+            card["verification"]=dict(progress=compact(current))
+            action=next(((ref,r) for ref,r in (current.get("support") or {}).items()
+                         if not r["verified"] and r["owner"]!="技术支持"),None)
+            if action:
+                card["technical"]=dict(ref=action[0],**action[1])
         if scene in ("first","recover","close","status","grade"):
             card["verification"]=current
         elif current["open"]:
@@ -268,7 +288,8 @@ def card(root,state,specs,*,scene="continue",result=None,b=None):
         if ids and (focused in ids or scene in ("grade","status","recover","next","close")):
             card["counter_pending"]=ids
             rid=focused if focused in ids else ids[0]
-            notes.append(("反例候选，按条件 flow verify 并等原助手核原件。" if "verification" in d else
+            notes.append(("反例候选，按事实交 put 并等原助手核原件。" if state.get("workflow_release")=="3.3.0" else
+                          "反例候选，按条件 flow verify 并等原助手核原件。" if "verification" in d else
                           "反例待复判，flow detail --id "+rid+" 看原文和原件。缺证先补测，核实后单独 put recheck。"))
     card["notices"]=list(dict.fromkeys(short(n) for n in notes if n))[:3]
     return card
@@ -279,8 +300,49 @@ def attach(root,state,specs,out,scene="continue"):
         return
     try:
         out["attention"]=card(root,state,specs,scene=scene,result=out)
+        if "verification" in out["attention"]:
+            out["verification"]=out["attention"]["verification"]
+        if scene not in ("status","close","recover"):
+            from review_incidents import attach as exception_notice
+            exception_notice(root,state,out)
     except (KeyError,ValueError,TypeError,OSError,AttributeError) as exc:
         out["flow_warning"]="本轮状态异常，禁止继续发令，保留原稿。"+str(exc)
+        if state.get("workflow_release")=="3.3.0":
+            from review_progress import compact
+            out["verification"]=dict(progress=compact(None),support=None)
+
+
+def focus_detail(out,b,key):
+    """One item includes both levels. Keep the global next action and deadlines visible."""
+    rid=b.tasks[key]["ids"][0]
+    def related(k):
+        return k==key or k.startswith(key+".")
+    def select(rows):
+        return {k:row for k,row in rows.items() if related(k)}
+    v=out["verification"]
+    focused={"progress":v.get("progress"),"items":{rid:v.get("items",{}).get(rid)}}
+    for name in ("open","audited","exceptions","prerequisites"):
+        focused[name]=select(v.get(name,{}))
+    for name in ("verified","audit_due","disputes","unreviewed"):
+        focused[name]=[k for k in v.get(name,[]) if related(k)]
+    focused["methods"]={k:r for k,r in v.get("methods",{}).items() if related(r["task"])}
+    focused["supplements"]={k:r for k,r in v.get("supplements",{}).items() if r["item"]["id"]==rid}
+    items={k:t for k,t in b.tasks.items() if related(k)}
+    readings=out["readings"]
+    info={k:{rid:readings[k][rid]} for k in ("disputes","decisions") if rid in readings.get(k,{})}
+    if rid in readings.get("disputes",{}):
+        for side in ("first","second"):
+            info[side]=(readings.get(side) or {}).get("items",{}).get(rid)
+    detail={n:out[n] for n in ("attention","pending","support_details","support_warning",
+             "repeat_warning","active_failures") if n in out}
+    detail.update(verification=focused,tasks=items,readings=info,full="flow detail")
+    for n in ("claims","gaps","deferred","paths","proofs","script","batch","grades"):
+        if isinstance(out.get(n),dict):
+            detail[n]=select(out[n])
+    for n in ("facts","notices","events","failures"):
+        if isinstance(out.get(n),dict):
+            detail[n]={k:r for k,r in out[n].items() if isinstance(r,dict) and related(r.get("task") or "")}
+    return detail
 
 
 def invoke(root,state,specs,a,payload):
@@ -309,6 +371,7 @@ def invoke(root,state,specs,a,payload):
                 from review_verification import summary
                 out["verification"]=summary(b)
                 out["claims"]=b.data["verification"]["claims"]
+                out["paths"]=b.data.get("paths",{})
             elif rid in pending(state):
                 out["counter_review"]=detail(state,specs,rid)
             out.update(tasks=({key:b.tasks[key]} if key else b.tasks),
@@ -403,6 +466,9 @@ def invoke(root,state,specs,a,payload):
                     result=req.compare(source,d["readings"]["first"],aid,decisions)
                 b.apply(result)
                 out.update({k:result[k] for k in ("reusable","disputes","unreviewed")})
+            elif act=="path":
+                from review_priorities import plan
+                out["path"]=plan(b,state,payload)
             elif act=="plan":
                 b.plan(payload["tasks"])
             elif act=="watch":
@@ -455,6 +521,7 @@ def invoke(root,state,specs,a,payload):
                 if review:=b.block_review(key):
                     out["block_review"]=review
             elif act=="invalidate":
+                need(not b.data["pending"],"有未决操作，先核实旧现场，禁止用重置消除未决")
                 b.invalidate(payload["reason"])
             elif act=="request":
                 from review_technical import DUAL_QWEN
@@ -483,6 +550,13 @@ def invoke(root,state,specs,a,payload):
         from review_flow_support import offer
         offer(root,state,specs,out)
     out["attention"]=card(root,state,specs,scene=act if act in ("recover","next") else "continue",result=out,b=b)
+    if act=="detail" and key and state.get("workflow_release")=="3.3.0" and "verification" in out:
+        import os
+        if os.environ.get("MOBILE_REVIEW_FULL")!="1":
+            return focus_detail(out,b,key)
+    if act=="tech":
+        from review_incidents import attach as exception_notice
+        exception_notice(root,state,out)
     if act=="recover":
         out["attention"]["covered"]=out["attention"]["fact_levels"]["verified"]-len(out["facts_to_recheck"])
     return out
@@ -493,6 +567,8 @@ def present(root,state,specs,result,cmd,*,brief=False):
         return result
     if "attention" not in result:
         attach(root,state,specs,result)
+    if "verification" in result.get("attention",{}):
+        result.setdefault("verification",result["attention"]["verification"])
     if cmd in ("act","segment","repeat","run","shot","record","task","put"):
         from review_flow_support import offer
         offer(root,state,specs,result)
@@ -510,8 +586,17 @@ def present(root,state,specs,result,cmd,*,brief=False):
         folder.mkdir(mode=0o700,exist_ok=True)
         path=folder/(cmd+"-"+secrets.token_hex(10)+".json")
         m.write(path,result)
-        out=dict(attention=result.get("attention"),details=str(path.relative_to(root)))
-        for k in ("flow_warning","timer","timer_warning","reports","support","support_warning","warning","notice_warning","root","report","view",
+        out={k:result[k] for k in ("manager_notice","technical","reported","help_status","errors") if k in result}
+        out.update(details=str(path.relative_to(root)),attention=result.get("attention"))
+        if state.get("workflow_release")=="3.3.0" and "verification" in result:
+            from review_progress import compact
+            out["verification"]=dict(progress=compact(result["verification"]))
+            # Full ledgers are kept in details, even on a large multi-question assignment.
+            if out.get("attention") and "verification" in out["attention"]:
+                out["attention"]=dict(out["attention"],verification=out["verification"])
+                if len(out["attention"].get("open",{}))>8:
+                    out["attention"]["remaining"]=len(out["attention"].pop("open"))
+        for k in ("manager_notice","corrections","draft_warning","flow_warning","timer","timer_warning","reports","support","support_warning","warning","notice_warning","root","report","view",
                   "view_warning","deadline","tier3_policy","errors","blocked","closed","halt","expired",
                   "reason","user_control","id","ids","issues","interrupted","part","sent","remaining",
                   "device","tree","log","media","observation","capture","capture_relative","video","image","ready",

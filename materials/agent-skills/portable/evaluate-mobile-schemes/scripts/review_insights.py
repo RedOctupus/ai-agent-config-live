@@ -5,7 +5,7 @@ import review_visual as visual
 import tier3_review as t3
 
 EFFECTIVE = ("通过","反例","前提失败")
-OTHER = ("推断","受阻","进行中","未记录")
+OTHER = ("推断","受阻","进行中","未记录","未判","高档未知")
 
 
 def production(state,specs,unavailable=()):
@@ -77,7 +77,7 @@ def focus(state,specs,ids):
         result=dict(base=x["anchor2"],extra=x["anchor"])
         row=state.get("items",{}).get(rid,{})
         if row:
-            result["existing"]=dict(tier=row.get("tier"),outcome=row.get("tier3",{}).get("outcome"),
+            result["existing"]=dict(tier=row.get("tier"),outcome=row.get("assessment") or row.get("tier3",{}).get("outcome"),
                                     files=len(row.get("evidence",{})),first=list(row.get("checked_media",[]))[:2])
         for key in ("method","targets","min_targets","rounds"):
             if x.get(key):
@@ -85,9 +85,9 @@ def focus(state,specs,ids):
         for key in ("risk","proof","protect","prepare","before_leave","sequence","continuous","each","same"):
             if note.get(key):
                 result[key]=note[key]
-        if visual.required(specs[rid]):
+        if not row.get("facts") and visual.required(specs[rid]):
             result["video"]=True
-        if visual.picture_requirements(specs[rid]):
+        if not row.get("facts") and visual.picture_requirements(specs[rid]):
             result["screenshot"]=True
         items[rid]=result
     out=dict(items=items,nearby=paths)

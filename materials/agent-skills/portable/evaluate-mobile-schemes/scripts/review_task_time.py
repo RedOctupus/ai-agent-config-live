@@ -143,6 +143,8 @@ def _change(root, state, specs, rid=None, *, accepted=None, seal=False):
         rows = data["rows"]
         if prev:
             rows[prev]["elapsed"] += max(0, _end(root,state,now) - data["since"])
+            if state.get("workflow_release")=="3.3.0":
+                rows[prev].setdefault("spans",[]).append([data["since"],_end(root,state,now)])
         if seal or rid:
             plan, warning = planned(state,specs)
             if seal and warning:

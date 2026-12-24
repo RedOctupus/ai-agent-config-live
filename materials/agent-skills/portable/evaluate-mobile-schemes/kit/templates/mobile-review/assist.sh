@@ -1,4 +1,12 @@
-# mobile-sop:v3.2.0:assistant_shell
+# mobile-sop:v3.3.0:assistant_shell
+if [ -n "${MOBILE_REVIEW_PROJECT-}" ]; then
+    . "$MOBILE_REVIEW_PROJECT/templates/mobile-review/route.sh" || return 2
+    mobile_review_route assistant_shell || return 2
+    if [ -n "${MOBILE_REVIEW_ARCHIVE-}" ]; then
+        . "$MOBILE_REVIEW_ARCHIVE" || return 2
+        return 0
+    fi
+fi
 # Source in the assistant's environment with D and R set to this assignment.
 assist() {
     local verb="${1-}" original
@@ -8,7 +16,7 @@ assist() {
     fi
     shift
     case "$verb" in
-        wait|accept|answer|queue|inspect|observe|audit|sweep|method|explore|frames|readback|supplement)
+        wait|accept|answer|queue|inspect|observe|audit|sweep|method|explore|launch|frames|readback|supplement)
             original="$(python3 -B -c '
 from pathlib import Path
 import json, sys

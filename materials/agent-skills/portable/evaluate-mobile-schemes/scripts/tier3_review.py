@@ -394,6 +394,13 @@ def summary(state):
     missing, results, review_order = [], {}, []
     for rid in plan:
         row = state["items"].get(rid,{})
+        if row.get("facts"):
+            outcome=row["assessment"]
+            if outcome=="待补":
+                missing.append(rid)
+            else:
+                results.setdefault(outcome,[]).append(rid)
+            continue
         try:
             rule = plan[rid] if state.get("audit_version") else None
             outcome = validate_claim(row,row["tier3"],rule) if row.get("tier3") else None

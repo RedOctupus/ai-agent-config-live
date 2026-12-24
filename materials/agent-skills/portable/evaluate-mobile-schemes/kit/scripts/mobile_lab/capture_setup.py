@@ -1,5 +1,6 @@
 """Manager-only setup of a dedicated Android or HarmonyOS emulator. The plan is offline, never evidence of user approval."""
 import argparse
+from contextlib import ExitStack
 import fcntl
 import json
 import os
@@ -21,7 +22,7 @@ import review_workspace as ws
 from review_device import Device
 
 
-def context(root,role,label,prepare=False,dedicated=None):
+def context(root,role,label,prepare=False,dedicated=None,allow_rebind=False):
     state,specs=m.snapshot(root)
     require(enabled(state) and role in ("lead","assistant") and root.resolve()==root and
             state["root"]==str(root) and m.text(label) and label.isprintable(),"仅限已绑定的新版本单机位")
@@ -47,6 +48,9 @@ def context(root,role,label,prepare=False,dedicated=None):
               previous=review_lane.grant_version(where),deadline=state["deadline"])
     harmony=Path(lane["identity"].get("artifact","")).suffix.lower()==".hap"
     require(not prepare or harmony,"准备主入口只适用于授权的鸿蒙新机")
+    if allow_rebind:
+        require(not harmony and lane.get("workflow_release")=="3.3.0","同权重绑只适用于本版 Android 新单")
+        plan["allow_rebind"]=True
     if harmony:
         plan.update(device="hdc",prepare=prepare)
     if dedicated is not None:
@@ -63,16 +67,17 @@ def context(root,role,label,prepare=False,dedicated=None):
     return where,lane,dict(plan,request=digest(plan)[:24])
 
 
-def describe(root,role,label,prepare=False,dedicated=None):
+def describe(root,role,label,prepare=False,dedicated=None,allow_rebind=False):
     """Read only local bindings. A request ID detects a mix-up between roles, runs or handbacks."""
-    plan=context(root,role,label,prepare,dedicated)[2]
+    plan=context(root,role,label,prepare,dedicated,allow_rebind)[2]
     if plan.get("device")=="hdc":
         setup="首次安装助手机的被测 HAP 并启动主入口。" if role=="assistant" else "首次启动已绑定 HAP 的主入口。"
         if dedicated is not None:
             return dict(plan,notice=(setup if prepare else "")+"需本次明确许可，仅此新建的鸿蒙 6.1.1 专机。投放已校验投屏组件，录制该设备完整画面，含输入法和系统弹窗，无音频。不采集 Mac 桌面。")
         return dict(plan,notice="须先向用户明确说明并取得本次许可。"+(setup if prepare else "")+
                     "仅本机位本窗口，安装单窗口辅助 HAP。每段自动确认系统指定窗口授权框，无声音，不选整屏。")
-    return dict(plan,notice="须先向用户说明并取得本次许可。仅本机位，安装或复用本单取证及双指测试助手，系统单应用授权，无音轨，不选整屏。")
+    return dict(plan,notice="须先向用户说明并取得本次许可。仅本机位，安装或复用本单取证及双指测试助手，系统单应用授权，无音轨，不选整屏。"+
+                     ("本授权同时允许同一安装件在原机冷启或取证进程确认崩溃后自动恢复，短暂切系统单应用页并核首帧和无声短片。" if allow_rebind else ""))
 
 
 def helper(folder,name="recorder"):
@@ -115,17 +120,21 @@ def activate(folder,lane,label,guard):
     return dict(consent.grant(adb,lane["serial"],lane["pkg"],label,apk),pinch_sha=fingerprint(touch))
 
 
-def enable(root,role,label,permit,prepare=False,dedicated=None):
-    where,lane,info=context(root,role,label,prepare,dedicated)
+def enable(root,role,label,permit,prepare=False,dedicated=None,allow_rebind=False):
+    where,lane,info=context(root,role,label,prepare,dedicated,allow_rebind)
     require(permit==info["request"],"未明确确认本单对应机位，未触机")
     folder=where.parent/".mobile-capture"
     require(folder.resolve()==folder,"授权目录被重定向")
     folder.mkdir(parents=True,exist_ok=True,mode=0o700)
     path=folder/(where.name+".json")
     def guard():
-        require(context(root,role,label,prepare,dedicated)[2]==info,"委托、现场或控制权已变化，停止授权")
+        require(context(root,role,label,prepare,dedicated,allow_rebind)[2]==info,"委托、现场或控制权已变化，停止授权")
     fd=os.open(folder/".approval.lock",os.O_RDWR|os.O_NOFOLLOW|os.O_CREAT,0o600)
-    with os.fdopen(fd,"r+") as lock:
+    with os.fdopen(fd,"r+") as lock, ExitStack() as stack:
+        if lane.get("workflow_release")=="3.3.0":
+            from review_ownership import reserve
+            owner=ws.home(root) if role=="assistant" else root
+            stack.enter_context(reserve(owner,"capture_setup"))
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         guard()
         require(not path.is_symlink(),"不沿用重定向的授权文件")
@@ -140,6 +149,10 @@ def enable(root,role,label,permit,prepare=False,dedicated=None):
         else:
             data=activate(folder,lane,label,guard)
             Projector(data,lane["pkg"],lane["serial"],guard)
+            if allow_rebind:
+                from review_rebind import boot_id
+                data["rebind"]=dict(label=label,subject=lane["identity"]["sha"],role=role,
+                                    boot=boot_id(Device("adb",lane,guard)),until=lane["deadline"],control=info["control"])
         guard()
         m.write(path,dict(data,root=str(where),scope=scope(lane)))
     return dict(role=role,serial=lane["serial"],package=lane["pkg"],task=data["task"],
@@ -153,13 +166,14 @@ if __name__=="__main__":
     parser.add_argument("--role",choices=("lead","assistant"),required=True)
     parser.add_argument("--label",required=True)
     parser.add_argument("--prepare-target",action="store_true",help="鸿蒙专机另外确认首次准备，助手空机首装并启动，主评仅启动已绑定包")
+    parser.add_argument("--allow-rebind",action="store_true",help="须明确授权同机同安装件换任务恢复及静音短片核实")
     parser.add_argument("--user-approved",help="仅在用户明确许可后填本次 plan 返回的 request，不能代替用户同意")
     parser.add_argument("--dedicated",type=Path,help="仅用显式授权的鸿蒙 6.1.1 新专机目录，包含系统画面")
     args=parser.parse_args()
     inputs=(args.root.absolute(),args.role,args.label)
     try:
-        result=(describe(*inputs,args.prepare_target,args.dedicated) if args.action=="plan" else
-                enable(*inputs,args.user_approved,args.prepare_target,args.dedicated))
+        result=(describe(*inputs,args.prepare_target,args.dedicated,args.allow_rebind) if args.action=="plan" else
+                enable(*inputs,args.user_approved,args.prepare_target,args.dedicated,args.allow_rebind))
     except (OSError,KeyError,IndexError,TypeError,ValueError,RuntimeError) as exc:
         raise SystemExit("未完成单应用授权，请核本机状态。"+(str(exc) if type(exc)==ValueError else type(exc).__name__))
     print(json.dumps(result,ensure_ascii=False))

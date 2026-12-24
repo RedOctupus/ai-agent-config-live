@@ -146,6 +146,22 @@ class Projector:
                                                    if not info.get(k)))
 
     def start(self,*,photo=False):
+        try:
+            return self.attach(photo=photo)
+        except ValueError as exc:
+            # A portrait chooser may report the landscape size only after the first
+            # sink attaches. No business input has been issued at this point.
+            if not self.source.get("rebind") or str(exc)!="window resized":
+                raise
+            status=self.status()
+            if (status.get("active") is not False or not status.get("initialized") or
+                    not status.get("visible") or status.get("problem") or status.get("codec") or
+                    status.get("reason")!="window resized"):
+                raise
+            self.guard()
+            return self.attach(photo=photo)
+
+    def attach(self,*,photo=False):
         self.guard()
         self.done.clear()
         self.failure=None

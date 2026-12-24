@@ -28,11 +28,17 @@ class Support(Managed,unittest.TestCase):
         self.q=Queue(self.root,self.s,self.specs)
         self.q.thread("original")
 
+    def blocked_path(self):
+        # Waiting on new information is different from silently exceeding an estimate.
+        self.flow("path",task="R2",difference="能否恢复",step="重读关卡",stop="状态保持",
+                  limit="模拟器缺该接口，原路径无新信息")
+
     def time(self,offset,rid):
         with patch.object(m,"now",return_value=self.t+offset):
             timing.change(self.root,self.s,self.specs,[rid] if rid else [],explicit=True)
 
     def test_A16_strict_cumulative_once_when_lead_is_silent(self):
+        self.blocked_path()
         self.time(1,"R2")
         estimate=timing.read(self.root,self.s,self.specs)["rows"]["R2"]["estimate_s"]
         self.time(11,"R3")
@@ -64,6 +70,7 @@ class Support(Managed,unittest.TestCase):
             self.assertEqual(self.q.summary()["events"],1)
 
     def test_A16_real_wait_process_no_lead_call(self):
+        self.blocked_path()
         self.time(0,"R2")
         data=timing.read(self.root,self.s,self.specs)
         # Simulate previously accumulated work, leave the last second to the real clock.
@@ -170,7 +177,7 @@ class Support(Managed,unittest.TestCase):
             self.assertEqual(a["event"],self.q.receive("original")["ref"])
             self.assertIn("attention",a)
 
-    def test_A16_A20_headless_runtime_writes_due_once_and_seals_without_lead(self):
+    def test_A16_A20_headless_runtime_seals_without_spurious_alarm_or_lead(self):
         from datetime import datetime
         import fcntl
         base=self.base/"standalone"
@@ -207,7 +214,7 @@ class Support(Managed,unittest.TestCase):
             self.fail("计时进程未在限时内完成交稿")
         self.assertTrue(final.get("closed"))
         self.assertEqual(current["deadline"],final["deadline"])
-        self.assertEqual(len(b["events"]),1)
+        self.assertFalse(b["events"],"超过预估但没有停滞信号，不打断助手")
         self.assertEqual(b["seal"]["report"],m.sha(base/"review/review.md"))
         self.assertFalse((base/"review/view.url").exists())
 
@@ -320,6 +327,7 @@ class Support(Managed,unittest.TestCase):
         self.flow("reuse",**packet,rc=1)
 
     def test_A17_after_estimate_new_premise_never_revives_old_advice(self):
+        self.blocked_path()
         self.time(0,"R2")
         estimate=timing.read(self.root,self.s,self.specs)["rows"]["R2"]["estimate_s"]
         with patch.object(m,"now",return_value=self.t+estimate+1):

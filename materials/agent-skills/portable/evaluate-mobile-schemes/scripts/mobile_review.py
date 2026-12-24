@@ -276,6 +276,10 @@ def item(root, state, spec, row, *, capture=False, aliases=None, preview=False):
                 result[key] = row[key]
         if state.get("workflow") == "2.11" and (text(row.get("issue")) or row.get("issue") is False):
             result["issue"] = row["issue"]
+    if not capture and row.get("facts"):
+        for key in ("facts","assessment","stand"):
+            if key in row:
+                result[key]=row[key]
     if not capture and "checked_media" in row:
         result["checked_media"] = visual.check_order(result,row["checked_media"])
     if not capture and "tier3" in row:
@@ -359,7 +363,12 @@ def record_items(root, state, specs, batch, *, preview=False, prepared=None):
                 need(set(row)=={"recheck"},"复判须与首次反例分开提交，改判请按原规则重交本题")
                 trial,decision=check(state,specs[rid],rid,row["recheck"])
                 row,attach={"tier3":trial},True
-            if illustrate:
+            from review_decision import prepare as decide, enabled as fact_mode
+            if isinstance(row,dict) and ("facts" in row or "amend" in row or "stand" in row):
+                need(fact_mode(state),"按事实判档须 v3.3 受管新单")
+                result=decide(root,state,specs[rid],rid,row,preview)
+                measured_failure=reported_failure
+            elif illustrate:
                 need(previous and previous.get("tier") is not None and intact(root,state,specs[rid],previous),
                      "补画面前须有原件有效的判档")
                 media = row["add_media"]
@@ -433,6 +442,9 @@ def record_items(root, state, specs, batch, *, preview=False, prepared=None):
                 state.setdefault("gate_pending",{})[rid] = dict(tier=row["tier"], reason=str(exc), at=stamp(now()))
             elif rid in state["items"]:
                 errors[rid] += "，本次更正未采纳，保留原记录"
+                continue
+            elif isinstance(row,dict) and ("facts" in row or "amend" in row or "stand" in row):
+                # A rejected draft is neither a judgement nor a substantiated unknown.
                 continue
             else:
                 result = gap(str(exc), "复核本项原始记录与锚点")
@@ -649,6 +661,10 @@ def manual_stop_pending(root):
 @contextmanager
 def review_writer(root,args):
     """Signal an explicit hard stop before waiting for a running command to relinquish the writer."""
+    if getattr(args,"device_only",False):
+        need(not manual_stop_pending(root),"正在停手，禁止设备操作")
+        yield
+        return
     stop = args.command=="stop" and text(args.note)
     if args.command=="feedback" and args.tier in (0,1):
         state,specs = snapshot(root)
@@ -1027,6 +1043,9 @@ def finish(root, state, specs, note, *, user_stop=False):
             state["items"][rid] = gap("原件失效，需重核。" + row["gap"], row["follow"])
         else:
             state["items"][rid] = gap(reason,"复核对应原件")
+    if any(row.get("facts") for row in state["items"].values()) and (
+            not text(note) or note=="按逐项原件和复核入口核对本版。"):
+        errors["value"]="提前交稿请用 --note 写明再测无法改变判断的理由"
     waiting = unmet_gates(state,specs)
     for rid in waiting:
         errors.setdefault(rid,"硬门槛尚未实测通过，请核实实测原件")
@@ -1158,7 +1177,11 @@ def dispatch(root, a):
                 if state.get("workflow_release"):
                     a.payload,deferred=defer(root,state,specs,a.payload)
                 if a.payload or not (deferred or rejected):
+                    validation_start=now()
                     errors = record_items(root,state,specs,a.payload)
+                    if state.get("workflow_release")=="3.3.0":
+                        state.setdefault("validation_spans",[]).append(dict(start=validation_start,end=now(),
+                                                                          ids=list(a.payload),retry=bool(errors)))
                 errors.update(rejected)
                 if state.get("workflow_release"):
                     from review_insights import record
@@ -1334,6 +1357,8 @@ def main(argv=None):
     p.add_argument("--requirements",type=Path,help="可选，同版已复核的 flow export 文件")
     import review_attention
     review_attention.args(sub.add_parser("flow",help="当前目标、例外、恢复与原件适用性"))
+    from review_launch import arguments as launch_args
+    launch_args(sub.add_parser("launch",help="启动已绑定 Android 包或核对未决冷启"))
     sub.add_parser("ready",help="只核授权机位冷启动和用户状态").add_argument("device",choices=("hdc","adb"))
     p=sub.add_parser("dismiss",help="仅在未决操作被外部弹窗遮挡时，核实并关闭明确的取消按钮")
     p.add_argument("device",choices=("hdc",))
@@ -1466,6 +1491,8 @@ def main(argv=None):
     a = parser.parse_args(argv)
     if a.command == "run" and a.cmd[:1] == ["--"]:
         a.cmd.pop(0)
+    from contextlib import ExitStack
+    leases=ExitStack()
     try:
         need(not a.root.is_symlink(),"工作区根目录不能为符号链接，请用本单的真实 root 路径")
         root = a.root.resolve()
@@ -1474,6 +1501,21 @@ def main(argv=None):
         takeover = a.command=="handoff" and a.user
         for name in (("review",) if takeover else ("review","evidence",".review.lock")):
             need(not (root/name).is_symlink(),"工作区路径不安全")
+        from review_ownership import DEVICES,reserve
+        if (a.command in DEVICES or a.command=="finish" or
+                a.command=="flow" and a.action in ("resolve","invalidate","scene","watch","plan","path")):
+            from review_decision import enabled as current_flow
+            if current_flow(snapshot(root)[0]):
+                # The device lease is distinct from the rolling grade writer.
+                leases.enter_context(reserve(root,a.command))
+                a.device_only=a.command in ("act","script","segment","launch")
+        if a.command=="launch":
+            from review_launch import invoke
+            state,specs=snapshot(root,deep=True)
+            result=invoke(root,state,specs,a)
+            review_attention.attach(root,state,specs,result,"recover")
+            print(json.dumps(result,ensure_ascii=False))
+            return int(bool(result.get("reason")))
         if a.command=="dismiss":
             from review_flow_io import dismiss
             with review_writer(root,a):
@@ -1753,17 +1795,20 @@ def main(argv=None):
                 print(json.dumps(result, ensure_ascii=False))
                 return 1 if errors or result.get("blocked") or result.get("unavailable") else 0
             return dispatch(root,a)
-    except (ValueError, OSError, TypeError, KeyError, AttributeError, OverflowError, IndexError, RecursionError) as exc:
+    except (ValueError, OSError, RuntimeError, TypeError, KeyError, AttributeError, OverflowError, IndexError, RecursionError) as exc:
         failed=dict(kind="review",formal=False,blocked=str(exc))
         if not a.root.is_symlink() and (a.root/"review/flow.json").is_file():
             try:
                 root=a.root.resolve()
                 state,specs=snapshot(root)
+                failed.update(closed=bool(state.get("closed")),halt=state.get("halt"))
                 review_attention.attach(root,state,specs,failed,"exception")
             except (ValueError,OSError,KeyError,TypeError,AttributeError,IndexError):
                 pass
         print(json.dumps(failed,ensure_ascii=False))
         return 1
+    finally:
+        leases.close()
 
 
 if __name__ == "__main__":

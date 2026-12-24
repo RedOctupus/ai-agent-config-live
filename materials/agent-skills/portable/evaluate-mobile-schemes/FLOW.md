@@ -21,7 +21,7 @@
 
 ## 现场保护
 
-下面均为 `review_mobile flow 子命令 --input -` 的 JSON 示例，输入可换为文件。用 `flow detail --id R7.3` 查原句、缺口、条件和依赖。R7 是基线，R7.3 是三档，已审拆分任务按实际编号。先保住要消失的窗口，再做顺路三档、未覆盖业务、需准备的三档和低把握探索。
+下面均为 `review_mobile flow 子命令 --input -` 的 JSON 示例，输入可换为文件。用 `flow detail --id R7` 查本题各档原句、缺口、条件和依赖。只看一条用 `--id R7.3`。不带题号才展开整份记录。R7 是基线，R7.3 是三档，已审拆分任务按实际编号。先保住要消失的窗口，再做顺路三档、未覆盖业务、需准备的三档和低把握探索。
 
 | 子命令 | 一次性输入与含义 |
 |---|---|
@@ -54,16 +54,16 @@ HarmonyOS 未决操作遭其他包弹窗遮挡时，先核原始树中弹窗包�
 
 ## 核对材料
 
-`flow fact` 传 `{"task":"R7","files":["evidence/after.json"],"subject":"对象","action":"暂停","effect":"保持暂停","level":"verified"}`。原始观察用 observed，假设用 hypothesis，未发令给 delivery=not_sent。可带 series、录像 interval 起止秒、依赖事实 depends、关联操作 op。助手样本不能当作主评原件。
-
-`flow cite` 传 `{"task":"R7","refs":["事实编号"],"claim":{"action":"暂停"},"answer":"主评核实的结果"}`。只比主张需要的字段，适用即止，片段错配先换材料。反例已足以回答原句才给 counterexample=true。现有状态作前提给 live=true。只有主张需要同一次采集时给 claim.same_capture=true。历史原件可佐证当时发生过的行为，不代替当前状态。具体冲突用 `flow challenge` 传 ref、reason。未拆分的一般任务由原有 put 记录同步，争议和细分条件只补涉及的部分。判档和提前交稿仍按[三档判据](FIELD-RULES.md#三档尝试如何登记)。
+按[判档与证据](FIELD-RULES.md#判一项交一条)直接 `put` 交 facts，或用 amend 只修一条。判档与关键原件共用同一版本。若现场复杂，`flow fact`、`flow cite` 仍可先做局部记录和冲突检查，操作记录、助手样本和纯假设都不能代替主评实证。辅助材料无上传配额，`flow verify` 是兼容入口。
 
 ## 求助与回执
 
-**技术故障交给主评的 6.3 xhigh。** 工具、构建、录屏或环境问题按[工具回报](FIELD-RULES.md#本包适配与工具回报)准备 tool、expected、actual、evidence、impact、fallback 六个字段，去掉凭证。用 `review_mobile report --id R7 --input "$DETAIL"`。仅主评有以下一次子委托权限。自动命令异常只留台账，超预估只触发探索观察。
+**技术故障交给主评的 6.3 xhigh。** 工具、构建、录屏或环境问题按[工具回报](FIELD-RULES.md#本包适配与工具回报)准备 tool、expected、actual、evidence、impact、fallback 六个字段，去掉凭证。用 `review_mobile report --id R7 --input "$DETAIL"`。仅主评有以下一次子委托权限。自动命令异常只留台账，超预估且停滞才提示探索观察。
 
 1. 先核原时限、授权与 `technical`。本会话首次派单前按平台规则核 `orchestrator_capabilities`。按回执原样调用 `technical.delegate_task`，固定 `mode=async`、Codex `gpt-6.3-astra`、`reasoningEffort=xhigh`。之后仅用 `technical.t3_thread_send` 续接同一助手。没有参数不发，无权、路由不符或未明报主会话，不降档、不另派。只交报告编号和必要定位，不转发自由文本。
-2. `review_mobile flow tech --input -` 传 `{"ref":"报告编号","receipt":{}}`，将实际平台回执放入 receipt。先登记派出回执，再继续工作。按平台 next 处理完成通知，不轮询。收到完成通知才查对应 task_status，核实目标并用同号登记。中断用 `flow recover` 查原号。首单未登记时新报告保留，核清回执后再报该项。
+2. `review_mobile flow tech --input -` 传 `{"ref":"报告编号","receipt":{}}`，将实际平台回执放入 receipt。先登记派出回执，再继续工作。确认失败时按实际回执给 status 或 delivery，并在 receipt 外附 basis 说明平台依据。发出失败不算送达，不自动换人。按平台 next 处理完成通知，不轮询。收到完成通知才查对应 task_status，核实目标并用同号登记。中断用 `flow recover` 查原号。首单未登记时新报告保留，核清回执后再报该项。
 3. 技术支持只读本单指定材料，分清已证范围、假设和未试方案，选一项最小验证，给判据和失效条件。主评本机核后用同一命令传 `{"ref":"报告编号","result":"verified","basis":"原件定位及实际效果"}`。仅看到或不适用填 seen 或 not_applicable。回执不处置工具台账。
 
-**业务试路找原 Qwen 探索助手。** `flow verify` 后原件自动排队，核证无需另发判断。仅遇真实障碍才求助，易失现场可加 `urgency:urgent`。 `flow request` 传 `{"task":"R7","problem":"希望核实的障碍","obstacle":"同一障碍的固定标识","context":{"evidence":"evidence/attempt.log"}}`。等候中的原助手可直接收件。收到 `t3_thread_send` 参数时由有权限的会话原样调用一次，`flow delivery` 传 ref、result（started、steered、queued、failed、unknown）、basis。不能把登记或生成参数当成受理，送达不明交主会话核对。建议回本题或下一重要回执。用 `flow detail --id R7` 的 `support_details` 按编号展开原件依据、适用前提和处理状态。`flow recover` 只带未处理信息与当前前提下的 `active_failures`，不会再次投递。按实际情况 `flow ack` 传 ref 和 result（seen、verified、not_applicable）。无风险不打扰主评，实质人工决策交主会话。一次普通拦截不唤醒。连续危及同一保护对象、同一前提反复无进展、已引用事实发生冲突或首次严格超预估，生成对应事件。未送达须先核平台，确认原请求未送达才可 `flow route` 给 `ref` 和 `retry` 依据，同号接续。截止时交当版，不等助手。
+**业务试路找原 Qwen 探索助手。** `put` 提交关键事实后原件自动排队，核证无需另发判断。仅遇真实障碍才求助，易失现场可加 `urgency:urgent`。 `flow request` 传 `{"task":"R7","problem":"希望核实的障碍","obstacle":"同一障碍的固定标识","context":{"evidence":"evidence/attempt.log"}}`。等候中的原助手可直接收件。收到 `t3_thread_send` 参数时由有权限的会话原样调用一次，`flow delivery` 传 ref、result（started、steered、queued、failed、unknown）、basis。不能把登记或生成参数当成受理，送达不明交主会话核对。建议回本题或下一重要回执。用 `flow detail --id R7` 的 `support_details` 按编号展开原件依据、适用前提和处理状态。`flow recover` 只带未处理信息与当前前提下的 `active_failures`，不会再次投递。按实际情况 `flow ack` 传 ref 和 result（seen、verified、not_applicable）。无风险不打扰主评，实质人工决策交主会话。一次普通拦截不唤醒。连续危及同一保护对象、同一前提反复无进展、已引用事实发生冲突或超预估且停滞，生成对应事件。未送达须先核平台，确认原请求未送达才可 `flow route` 给 `ref` 和 `retry` 依据，同号接续。截止时交当版，不等助手。
+
+**只有权限或实质阻断才找主会话。** 同权恢复由受管入口处理，不逐次发消息。技术回执未知先核原派出记录，超过 120 秒仍无凭据时查 technical 状态。遇 `manager_notice` 首次给出的 `t3_thread_send` 参数，受托角色按原样调用一次。无已核地址时通过原委托回报同一编号。CLI 只生成参数，`delivered=false` 表示未证实送达。留实际平台回执，同号不重发，不猜地址，不扩权。

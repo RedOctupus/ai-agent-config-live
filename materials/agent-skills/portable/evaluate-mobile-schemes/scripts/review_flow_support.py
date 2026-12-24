@@ -25,7 +25,7 @@ def stopped(root,state,at):
                 m.user_controls(root) or m.manual_stop_pending(root) or at>=state["deadline"])
 
 
-def overdue(root,state,specs,at):
+def overdue(root,state,specs,at,b=None):
     if not timing.enabled(state):
         return {}
     data=timing.read(root,state,specs)
@@ -37,6 +37,13 @@ def overdue(root,state,specs,at):
         if rid==data["active"]:
             seconds+=max(0,timing._end(root,state,at)-data["since"])
         if seconds>row["estimate_s"]:
+            if state.get("workflow_release")=="3.3.0":
+                from review_priorities import guidance,recent_ops
+                b=b or io.load(root,state)
+                plan=next((p for k,p in b.data.get("paths",{}).items() if k in b.tasks and
+                           b.tasks[k]["ids"][0]==rid and p.get("epoch")==b.epoch and p.get("limit")), {})
+                if not guidance(plan,row["estimate_s"],seconds,recent_ops(b,rid))["redirect"]:
+                    continue
             result[rid]=row["estimate_s"]
     return result
 
@@ -153,7 +160,7 @@ class Queue:
         if not stopped(self.root,state,at):
             from review_flow import Board
             virtual=Board(dict(b.data,events=events,now=at))
-            add_due(virtual,overdue(self.root,state,self.specs,at),at)
+            add_due(virtual,overdue(self.root,state,self.specs,at,b),at)
         v=b.data.get("verification",{})
         pending={ref:entry["task"] for ref,entry in v.get("look_due",{}).items()}
         pending.update(v.get("audit_due",{}))

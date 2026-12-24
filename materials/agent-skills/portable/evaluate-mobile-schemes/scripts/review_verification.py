@@ -8,14 +8,14 @@ from review_objections import digest
 import review_requirements as req
 import review_workspace as workspace
 
-VERSION = "3.2.0"
+VERSION = "3.3.0"
 EXCEPTIONS = {"limited", "blocked", "exempt"}
 OUTCOMES = EXCEPTIONS | {"verified", "counter", "prerequisite"}
 need = m.need
 
 
 def enabled(state):
-    return state.get("workflow_release") == VERSION and state.get("flow") == "enforce"
+    return state.get("workflow_release") in ("3.2.0",VERSION) and state.get("flow") == "enforce"
 
 
 def setup(b, state, specs):
@@ -211,6 +211,8 @@ def dependency_hint(b,key):
     for dep in b.tasks[key].get("required",[]):
         if (b.tasks[dep]["level"]<=b.tasks[key]["level"] and
                 all(refuted(b,k) for k in options(b,dep))):
+            if b.data["verification"]["claims"].get(dep,{}).get("decisive"):
+                return f"必要前提 {dep} 已证伪。若确实无法执行，以 exempt 说明依赖、已试范围和恢复条件"
             return f"必要前提 {dep} 已证伪。若确实无法执行，交 prerequisite，via={dep}，说明 premise 和 finding 待核"
     return None
 
@@ -218,6 +220,8 @@ def dependency_hint(b,key):
 def missing_requirement(b,key,settled):
     claims=b.data["verification"]["claims"]
     record=claims[key]["record"]
+    if claims[key].get("decisive") and record["outcome"] in EXCEPTIONS:
+        return None
     def proven(k,result):
         return k in settled and claims[k]["record"]["outcome"]==result
     if record["outcome"]=="prerequisite":
@@ -297,6 +301,8 @@ def submit(b,root,state,items):
     result={}
     for key,item in items.items():
         need(key in b.tasks,"未知条件 "+key)
+        need(not state["items"].get(b.tasks[key]["ids"][0],{}).get("facts"),
+             "本题已按事实判档，请用 put 更正相关事实")
         try:
             claim=validate_item(b,root,state,key,item)
         except (ValueError,OSError,KeyError,TypeError) as error:
@@ -334,9 +340,10 @@ def gap_for(b,key,task,claim,checks,root,state):
     record=claim["record"]
     if condition_id(b,key)!=claim["condition"]:
         return "原句或条件已变，核实仍适用的依据"
-    if record["outcome"] in EXCEPTIONS and claim["epoch"]!=b.epoch:
+    if (record["outcome"] in EXCEPTIONS and claim["epoch"]!=b.epoch and
+            (not claim.get("decisive") or record["outcome"]=="blocked")):
         return "现场已变，重核限制是否仍成立"
-    if claim["claim"]!=scope_revision(state,task["ids"][0],task["level"],
+    if not claim.get("decisive") and claim["claim"]!=scope_revision(state,task["ids"][0],task["level"],
                                       proof=claim["evidence"],excerpt=record.get("excerpt")):
         return "本条件关联的主张或原件已变化，核对当版陈述"
     if not intact(root,state,claim,b):
@@ -369,6 +376,9 @@ def refresh(b,root,state):
     if not v:
         return
     sync_readings(b,root,state)
+    import review_decision as decision
+    if decision.enabled(state):
+        decision.integrate(b,state)
     checks=workspace.read(root,state,"audits")
     v.update(audit_due={},audited={})
     gaps={}
@@ -430,10 +440,22 @@ def refresh(b,root,state):
     from review_provenance import media_gaps
     media_gaps(b,state,root)
     from review_context_media import refresh as review_views
-    review_views(b,checks)
+    if decision.enabled(state):
+        # Extra views remain accessible for targeted checks but cannot create a quota.
+        v.update(look_due={},looked=[])
+    else:
+        review_views(b,checks)
     from review_explore import current_methods
     current_methods(root,state,b)
     release(b,state,checks)
+    if decision.enabled(state):
+        import review_progress
+        review_progress.project(b,state,set(v["audit_due"].values())|set(v["audited"]))
+        try:
+            v["support"]=review_progress.support(b,root,state)
+            v.pop("support_warning",None)
+        except (KeyError,ValueError,AttributeError,OSError,TypeError):
+            v.update(support=None,support_warning="技术回执未知，核原平台，不重派")
     return v["open"]
 
 
@@ -446,7 +468,8 @@ def description(b,key,reason):
 def summary(b):
     v=b.data["verification"]
     reading=b.data["readings"]
-    return dict(open=deepcopy(v["open"]),supplements=v.get("supplements",{}),methods=v["methods"],audit_due=list(v["audit_due"].values()),audited=v["audited"],
+    shared={k:v[k] for k in ("items","progress","support","support_warning") if k in v}
+    return dict(**shared,open=deepcopy(v["open"]),supplements=v.get("supplements",{}),methods=v["methods"],audit_due=list(v["audit_due"].values()),audited=v["audited"],
                 extra_views=len(v.get("look_due",{})),
                 disputes=list(reading.get("disputes",{})),
                 unreviewed=reading.get("unreviewed",list(v["source"]["items"])),
@@ -495,6 +518,9 @@ def project(root,state,strict=False):
         if strict:
             raise
         view=deepcopy(state.get("verification",{}))
+        if state.get("workflow_release")=="3.3.0":
+            from review_progress import compact
+            view=dict(progress=compact(None),support=None)
         view.setdefault("open",{})["verification"]="状态未能核实 "+str(exc)
         state["verification"]=view
 

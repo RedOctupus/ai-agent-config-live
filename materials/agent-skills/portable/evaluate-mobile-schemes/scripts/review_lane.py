@@ -44,11 +44,17 @@ def authorized(root,state,device,guard):
         if enabled(state):
             check_origin(data,device,state["identity"]["sha"])
         return client
+    if data.get("rebind") and getattr(device,"prepared_grant",None)!=grant_version(root):
+        from review_rebind import ensure
+        data=ensure(root,state,device,guard) or data
     device.focus()
     top=device.shell("dumpsys","activity","activities").decode(errors="replace")
     current=re.findall(r"(?m)^\s*topResumedActivity=.*?\bu0 "+re.escape(state["pkg"])+r"/\S+ t(\d+)\b",top)
     m.need(current==[str(data["task"])],"采集前台与已授权的应用任务不一致")
     client=Projector(data,state["pkg"],state["serial"],guard)
+    if data.get("rebind"):
+        client.binding=dict(device="adb",mode="single-task",task=data["task"],
+                            subject_sha=data["rebind"]["subject"],single_task=True)
 
     def partial():
         guard()
@@ -224,6 +230,8 @@ class Capture:
                    "采集受阻，未发令。"+self.error)
             return
         self.projector.check()
+        if step.get("window"):
+            return  # One uninterrupted clip. Do not lose the live state to synchronous PNG transfer.
         image=still(self.root,self.state,self.ids,self.projector,tree=step["before"],phase="before")
         step["before_image"]=self.events[op]["before_image"]=image["image"]
 
@@ -254,6 +262,8 @@ class Capture:
         if not self.projector or op not in self.events or not step.get("sent") or not step.get("after"):
             return
         self.issued[op]=step.get("issued",step.get("requested",step["sent"]))
+        if step.get("window"):
+            return
         try:
             self.session.check()
             self.session.device.focus()

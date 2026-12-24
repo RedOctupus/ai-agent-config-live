@@ -17,7 +17,7 @@ def operation(b,state,ref):
     op=b.data["ops"].get(ref)
     need(op and op["serial"]==state["serial"] and op["status"]=="observed" and op.get("issued")
          and op.get("ended",0)>=op["issued"] and op.get("after") and op.get("before")
-         and op.get("resolution") not in ("unknown","not_sent"),"不是本单本机已读回的前后对照")
+         and op.get("resolution") not in ("unknown","not_sent","safe_retry"),"不是本单本机已读回的前后对照")
     return op
 
 
@@ -28,7 +28,7 @@ def add_ref(p,task,ref):
     interval=ref.get("interval")
     h=p.files([name],interval=interval,gate=task["gate"])[name]
     kind=form(name,p.root,p.state)
-    path=p.root/name
+    path=m.report.original(p.root,p.state,name)
     binding=origin.receipt(p.root,p.state,name) if name.startswith("evidence/") else None
     if kind in ("file","source","tree") and (pos:=re.fullmatch(r"L(\d+)(?:-L?(\d+))?",ref["at"])):
         lo,hi=int(pos[1]),int(pos[2] or pos[1])
@@ -155,6 +155,7 @@ def video_scope(b,root,records,ids,c,task):
         covered.update(relevant)
     if "video" in c.get("media",[]) and task["rounds"]>1:
         need(len(covered)>=task["rounds"],"多轮必录结果缺相应轮次片段")
+    return covered
 
 
 def check_drag(root,ref,op,records):
@@ -193,7 +194,7 @@ def check_drag(root,ref,op,records):
                  for r in matches),"所选片段未覆盖本次按住和拖动")
 
 
-def collect(b,root,state,key,item):
+def collect(b,root,state,key,item,*,decisive=False):
     task=b.tasks[key]
     c=task["condition"]
     p=Proofs(b,root,state)
@@ -215,9 +216,11 @@ def collect(b,root,state,key,item):
             need(original["sha"]==op[phase+"_sha"],"操作对应原件已变化")
             original["op"]=ref
             records.append(original)
-        records.extend(reviewed_media(p,task,op,ref,{r.get("file") for r in refs if isinstance(r,dict)}))
+        if not decisive:
+            records.extend(reviewed_media(p,task,op,ref,{r.get("file") for r in refs if isinstance(r,dict)}))
         operations[ref]=digest(op)
-    need(len(epochs)<=1,"跨局原件需分条件核实，不能拼成同一动作")
+    need(len(epochs)<=1 or (decisive and task["rounds"]>1 and m.text(item.get("relevance"))),
+         "跨局原件需分条件核实，多轮对照写清 relevance，不能拼成同一动作")
     records.extend(add_ref(p,task,r) for r in refs)
     if "media_limit" in item:
         records.append(capture_failure(b,root,state,key,item["media_limit"]))
@@ -227,6 +230,9 @@ def collect(b,root,state,key,item):
     kinds={r["form"] for r in records}
     kind=c.get("kind","state")
     if item["outcome"] in ("verified","counter"):
+        if item["outcome"]=="verified":
+            need(all(b.data["ops"][ref].get("resolution")!="counterexample" for ref in ids),
+                 "已核为反例的操作不能支持成功判断")
         for ref in ids:
             if b.data["ops"][ref]["method"]=="drag":
                 check_drag(root,ref,b.data["ops"][ref],records)
@@ -257,8 +263,14 @@ def collect(b,root,state,key,item):
                 need(a["times"] and z["times"] and a["times"][1]<=z["times"][0] and
                      (a["sha"]!=z["sha"] or a.get("interval")!=z.get("interval")),
                      "需按采集时点核对先后，不能倒用后来的状态")
-        need(set(c.get("media",[]))<=kinds,"缺必要原件 "+",".join(sorted(set(c.get("media",[]))-kinds)))
-        video_scope(b,root,records,ids,c,task)
+        missing=set(c.get("media",[]))-kinds
+        if missing:
+            need(decisive and m.text(item.get("equivalent")),
+                 "缺必要原件 "+",".join(sorted(missing))+"，等效载体须说明如何覆盖原条件")
+        covers=video_scope(b,root,records,ids,dict(c,media=[]) if decisive and missing else c,task)
+        if decisive and covers:
+            # Keep non-covered actions and explicitly selected originals visible.
+            records=[r for r in records if r.get("op") not in covers]
     return dict(records=records,operations=operations)
 
 
@@ -267,7 +279,11 @@ def intact(root,state,claim,b):
         if "media_limit" in claim["record"]:
             capture_failure(b,root,state,claim["task"],claim["record"]["media_limit"])
         for ref,expected in claim["evidence"]["operations"].items():
-            if digest(operation(b,state,ref))!=expected:
+            op=operation(b,state,ref)
+            if digest(op)!=expected:
+                return False
+            if claim.get("decisive") and any(m.evidence(root,op[phase],state)!=op[phase+"_sha"]
+                                             for phase in ("before","after")):
                 return False
         for row in claim["evidence"]["records"]:
             name=row["file"]
@@ -286,6 +302,8 @@ def media_gaps(b,state,root):
     for rid,meta in v["source"]["items"].items():
         spec=meta["original"]
         grade=state["items"].get(rid,{})
+        if grade.get("facts") or (state.get("workflow_release")=="3.3.0" and grade.get("tier") is None):
+            continue
         hashes=grade.get("hashes",{})
         supplied={hashes[k] for k in visual.media_files(grade) if k in hashes}
         seen={hashes[k] for k in grade.get("checked_media",[]) if k in hashes}
