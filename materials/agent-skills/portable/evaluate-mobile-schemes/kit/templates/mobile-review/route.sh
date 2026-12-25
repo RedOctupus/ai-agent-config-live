@@ -1,4 +1,4 @@
-# mobile-sop:v3.3.0:route
+# mobile-sop:v3.3.1:route
 # Re-source an existing environment without migrating its workspace.
 mobile_review_route() {
     local choice
@@ -15,7 +15,7 @@ if hashlib.sha256(raw).hexdigest()!=(p/"state.sha256").read_text().strip():
 s=json.loads(raw)
 if s["root"]!=root:
     sys.exit("本单路径有误，请核 SOP")
-if s.get("workflow_release")!="3.3.0":
+if s.get("workflow_release")!="3.3.1":
     row=json.loads(subprocess.check_output([sys.executable,"-B",Path(project)/"scripts/mobile_skill_release.py",
                                           "sop","--root",root]))
     if row["project"]==project or not row.get(role):

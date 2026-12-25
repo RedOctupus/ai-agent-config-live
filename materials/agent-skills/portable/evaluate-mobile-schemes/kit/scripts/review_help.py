@@ -1,5 +1,5 @@
 """Preserve the v3 queue receipt and enrich only legacy manual reports. No T3 calls."""
-# mobile-sop:v3.3.0:report
+# mobile-sop:v3.3.1:report
 import contextlib
 import io
 import json

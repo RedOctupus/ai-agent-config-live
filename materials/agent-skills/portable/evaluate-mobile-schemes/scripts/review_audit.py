@@ -199,7 +199,7 @@ def observe(b,root,state,rows,thread,items):
     for group in items:
         if "," not in group:
             continue
-        need(state.get("workflow_release")=="3.3.0","仅新版支持合并观察")
+        need(state.get("workflow_release")=="3.3.1","仅新版支持合并观察")
         markers=set()
         for ref in map(str.strip,group.split(",")):
             packet=pending.get(ref)

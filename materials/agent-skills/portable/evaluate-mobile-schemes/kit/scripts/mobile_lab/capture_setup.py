@@ -49,7 +49,7 @@ def context(root,role,label,prepare=False,dedicated=None,allow_rebind=False):
     harmony=Path(lane["identity"].get("artifact","")).suffix.lower()==".hap"
     require(not prepare or harmony,"准备主入口只适用于授权的鸿蒙新机")
     if allow_rebind:
-        require(not harmony and lane.get("workflow_release")=="3.3.0","同权重绑只适用于本版 Android 新单")
+        require(not harmony and lane.get("workflow_release") in ("3.3.0","3.3.1"),"同权重绑只适用于本版 Android 新单")
         plan["allow_rebind"]=True
     if harmony:
         plan.update(device="hdc",prepare=prepare)
@@ -131,7 +131,7 @@ def enable(root,role,label,permit,prepare=False,dedicated=None,allow_rebind=Fals
         require(context(root,role,label,prepare,dedicated,allow_rebind)[2]==info,"委托、现场或控制权已变化，停止授权")
     fd=os.open(folder/".approval.lock",os.O_RDWR|os.O_NOFOLLOW|os.O_CREAT,0o600)
     with os.fdopen(fd,"r+") as lock, ExitStack() as stack:
-        if lane.get("workflow_release")=="3.3.0":
+        if lane.get("workflow_release") in ("3.3.0","3.3.1"):
             from review_ownership import reserve
             owner=ws.home(root) if role=="assistant" else root
             stack.enter_context(reserve(owner,"capture_setup"))

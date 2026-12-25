@@ -363,9 +363,11 @@ def render(root, state, specs, stamp, classic=False, compact=True):
         if state.get("closed") and not state.get("report_only"):
             lines += ["",ref_link(root/"review/visual.html","打开图文复核版，逐项看截图、视频与原件")]
         if state.get("media_curation"):
-            for key,title in (("no_screenshot","量表列出截图，原判尚未附图"),("unchecked","执行方尚未逐件确认画面")):
+            for key,title in (("no_screenshot","量表列出截图，原判尚未附图"),("unchecked","主评打开记录待核" if state.get("workflow_release")=="3.3.1" else "执行方尚未逐件确认画面")):
                 if inventory[key]:
                     lines += ["",title+"　"+"、".join(inventory[key])]
+        if state.get("workflow_release")=="3.3.1" and inventory["checked"]:
+            lines += ["","主评已打开所引截图或区间关键帧　"+"、".join(inventory["checked"])+"。只核实打开范围，完整播放与实际效果另核。"]
         if inventory["no_recording"]:
             lines += ["","涉及录屏或逐帧采集、尚未附连续视频的项目　" + "、".join(inventory["no_recording"])]
         lines += ["","画面统计只核对引用，仍需回看确认动作和对应秒段。"]

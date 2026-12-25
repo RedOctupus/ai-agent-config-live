@@ -129,7 +129,7 @@ class Decisions(AuditCase,unittest.TestCase):
 
     def test_weighted_limits_and_human_resolution(self):
         specs={key:dict(weight=weight,anchors={str(i):str(i) for i in range(4)}) for key,weight in (("A",3),("B",1))}
-        state=dict(workflow_release="3.3.0",flow="enforce",items={"A":dict(tier=2)},feedback=[])
+        state=dict(workflow_release="3.3.1",flow="enforce",items={"A":dict(tier=2)},feedback=[])
         self.assertEqual(report.summary(state,specs)["score_range"],["50.00%","75.00%"])
         self.assertEqual(report.summary(state,specs)["assessed_contribution"],"50.00%")
         specs["B"]["anchors"].pop("0")
@@ -149,12 +149,13 @@ class Decisions(AuditCase,unittest.TestCase):
         self.put(R6=batch)
         saved=m.snapshot(self.root)[0]["items"]["R6"]
         self.assertEqual(list(saved["evidence"]),[video])
-        self.assertEqual(saved["checked_media"],[video])
+        self.assertNotIn("checked_media",saved)
+        self.assertEqual(saved["media_order"],[video])
         self.assertEqual(saved["facts"]["R6"]["record"]["ops"],[self.base["op"]])
         self.assertTrue(all(len(p["files"])==1 for p in self.inspect()["packets"].values()))
         self.audit()
         self.sweep()
-        self.assertTrue(self.cli("finish","--note","同一现场覆盖两个要求，已充分复核")["closed"])
+        self.assertTrue(self.cli("finish","--note","同一现场覆盖两个要求，已充分复核")["awaiting_open_check"])
 
     def test_wrong_interval_and_rounds_cannot_be_equivalent(self):
         from test_review_media_scope import MediaScope
@@ -243,7 +244,7 @@ class Decisions(AuditCase,unittest.TestCase):
         row=dict(tier=2,why="部署完成但无附件",facts={"R6":self.base,"R6.3":self.top})
         d=self.cli("draft","--input","-",batch=dict(R6=row))["drafts"]["R6"]
         self.cli("confirm","R6="+d["token"],"--viewed")
-        self.assertEqual(m.snapshot(self.root)[0]["items"]["R6"]["checked_media"],[video])
+        self.assertNotIn("checked_media",m.snapshot(self.root)[0]["items"]["R6"])
 
     def test_reordering_plain_references_and_switching_scene_does_not_invalidate_a_fact(self):
         self.start_case()

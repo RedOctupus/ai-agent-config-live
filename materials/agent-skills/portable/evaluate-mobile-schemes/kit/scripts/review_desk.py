@@ -1,5 +1,5 @@
 """Project assistant's local index. No device, network or grading writes. Verify terminal publications locally."""
-# mobile-sop:v3.3.0:desk
+# mobile-sop:v3.3.1:desk
 import argparse
 from collections import Counter
 from contextlib import nullcontext
@@ -14,6 +14,7 @@ import tempfile
 import time
 
 PROJECT = Path(__file__).resolve().parents[1]
+# Always pair the desk with its own code tree, including a tagged archive.
 SKILL = PROJECT/"skills/evaluate-mobile-schemes/scripts"
 QWEN=("opencode","evamux/qwen4-max","variant","xhigh")
 LEGACY_ASSISTANT=("codex","gpt-6.3-astra","reasoningEffort","high")
@@ -47,7 +48,7 @@ def dispatch_for(root,job):
         legacy=version in ("3.0.0","3.0.1") and run.get("flow") in ("enforce","observe")
         if version=="2.31.0" and "flow" not in run:
             legacy=True
-        elif not legacy and (version not in ("3.1.0","3.1.1","3.1.2","3.2.0","3.3.0") or run.get("flow") not in ("enforce","observe")):
+        elif not legacy and (version not in ("3.1.0","3.1.1","3.1.2","3.2.0","3.3.0","3.3.1") or run.get("flow") not in ("enforce","observe")):
             raise ValueError("开工版本与模式不符，先核原委托")
     expected=LEGACY_ASSISTANT if legacy else QWEN
     if prior and prior["providerInstanceId"]!=expected[0]:
@@ -134,7 +135,8 @@ def publish_contact(root, team):
     path = folder/(root.name+".json")
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise ValueError("联络文件须为普通文件")
-    data = dict(root=str(root), threadId=team["assistant"]["childThreadId"])
+    data = dict(root=str(root), threadId=team["assistant"]["childThreadId"],
+                leadThreadId=team["lead"]["childThreadId"],leadTaskId=team["lead"]["taskId"])
     if "managerThreadId" in team:
         data["managerThreadId"]=team["managerThreadId"]
     if "assistantSerial" in team:
@@ -229,7 +231,7 @@ def handoff(root,state):
     """One presentation check for the progress page, CLI and local desk."""
     review = root/"review"
     if state.get("publication_version"):
-        scripts = str(SKILL)
+        scripts = str(Path.home()/".agents/skills/evaluate-mobile-schemes/scripts")
         sys.path.insert(0,scripts)
         try:
             import review_publication as publication
@@ -287,6 +289,12 @@ def status(root, now):
                 import mobile_review as mobile
                 import review_task_time
                 specs=mobile.validate_global(root,s,deep=False)
+                if s.get("workflow_release")=="3.3.1":
+                    import review_opens
+                    missing=review_opens.gaps(review_opens.project(root,s))
+                    if missing or review_opens.pending(s):
+                        result["lead_reads"]=dict(pending=list(missing),finish=review_opens.pending(s),
+                            action="主会话交接时运行 scripts/lead_reads.js 核对打开记录，不催主评")
                 result["task_time"]=review_task_time.brief(root,s,specs,at=now)
                 if s.get("flow"):
                     try:

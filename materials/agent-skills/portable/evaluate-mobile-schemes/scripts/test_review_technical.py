@@ -42,7 +42,7 @@ class Technical(Managed,unittest.TestCase):
         self.flow("tech",ref=report["reported"],receipt=dict(self.receipt,options=[dict(id="reasoningEffort",value="max")]))
 
     def test_distinct_channels_one_child_then_same_thread_even_after_recovery(self):
-        self.assertEqual(m.snapshot(self.root)[0]["workflow_release"],"3.3.0")
+        self.assertEqual(m.snapshot(self.root)[0]["workflow_release"],"3.3.1")
         row=self.report()
         ref=row["reported"]
         request=row["technical"]["delegate_task"]

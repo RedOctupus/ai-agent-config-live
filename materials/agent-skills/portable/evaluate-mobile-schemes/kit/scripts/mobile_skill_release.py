@@ -7,11 +7,12 @@ from pathlib import Path
 PROJECT=Path(__file__).resolve().parent.parent
 NAME="evaluate-mobile-schemes"
 SOURCE=PROJECT/"skills"/NAME
-VERSION="v3.3.0"
+VERSION="v3.3.1"
 SOP_FILES={"agents":"AGENTS.md", "manager":"docs/memory/FLOW.md",
            "contract":"docs/memory/FRAMEWORK.md", "lead":"templates/mobile-review/LEAD.md",
            "assistant":"templates/mobile-review/ASSISTANT.md", "shell":"templates/mobile-review/lead.sh"}
-SOP_HELPERS={"report":"scripts/review_help.py", "desk":"scripts/review_desk.py"}
+SOP_HELPERS={"report":"scripts/review_help.py", "desk":"scripts/review_desk.py",
+             "reads":"scripts/lead_reads.py","bridge":"scripts/lead_reads.js"}
 
 
 def require(ok,reason):
@@ -55,7 +56,7 @@ def select_sop(case=None):
         for key,path in (paths|{k:base/name for k,name in SOP_HELPERS.items()}).items():
             canonical(path)
             marker=f"mobile-sop:{VERSION}:{key}"
-            line="<!-- "+marker+" -->" if path.suffix==".md" else "# "+marker
+            line="<!-- "+marker+" -->" if path.suffix==".md" else ("// " if path.suffix==".js" else "# ")+marker
             require(path.is_file() and line in path.read_text().splitlines()[:3],
                     "项目未配齐 v3 SOP，检查 "+key)
         tech=source/"scripts/review_technical.py"

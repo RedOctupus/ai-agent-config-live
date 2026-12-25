@@ -110,14 +110,14 @@ def receipt(root, state, name, previous=None):
         from review_dedicated import MODE,permitted
         if data.get("mode")==MODE:
             need(permitted(data) and data.get("subject_sha")==state.get("identity",{}).get("sha") and
-                 data.get("scope") and state.get("workflow_release") in ("3.2.0","3.3.0"),
+                 data.get("scope") and state.get("workflow_release") in ("3.2.0","3.3.1"),
                  "专机录制范围、安装件或设备凭据不符")
-        elif state.get("workflow_release")=="3.3.0" and "task" in data and data.get("device")=="adb":
+        elif state.get("workflow_release")=="3.3.1" and "task" in data and data.get("device")=="adb":
             need(data.get("mode")=="single-task" and data.get("single_task") is True and
                  type(data["task"]) is int and data["task"]>0 and data.get("scope") and
                  data.get("subject_sha")==state.get("identity",{}).get("sha"),
                  "单应用采集任务、授权范围或安装件有变化")
-        elif state.get("workflow_release") in ("3.2.0","3.3.0") and (
+        elif state.get("workflow_release") in ("3.2.0","3.3.1") and (
                 data.get("device")=="hdc" or data.get("mode")=="harmony-window"):
             need(data.get("device")=="hdc" and data.get("mode")=="harmony-window" and
                  data.get("single_task") is True and

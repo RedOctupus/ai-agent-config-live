@@ -31,7 +31,7 @@ def project(b,state,linked):
             for ref in v["claims"][k]["evidence"]["records"]:
                 materials.add(ref["sha"])
         tied=bool(claims and not missing)
-        checked=tied and not gaps and all(k in v["audited"] for k in claims)
+        checked=tied and not (set(gaps)-{rid+".lead_open"}) and all(k in v["audited"] for k in claims)
         rows[rid]=dict(graded=row.get("tier") is not None,linked=tied,reviewed=checked,
                        assessed=bool(row.get("assessment") and row["assessment"]!="待补"),
                        conditions=len(keys),missing=missing,gaps=gaps)

@@ -307,7 +307,7 @@ class Controller:
         prior={k:self.field(k) for k in expect}
         signature=digest([target,op,sorted(expect),sorted(stable),node.value("type"),node.value("id")])
         calibrated=bool(self.first and self.first==signature and expect)
-        if calibrated and not self.assistant and self.state.get("workflow_release")=="3.3.0":
+        if calibrated and not self.assistant and self.state.get("workflow_release")=="3.3.1":
             from review_priorities import before_repeat
             from review_flow_io import load
             before_repeat(load(self.root,self.state),self.rid,target)

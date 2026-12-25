@@ -1600,7 +1600,7 @@ def _review_state(workspace, discussion=None):
         raise ValueError("复核量表变化")
     entries, hard_items, alerts = {}, [], []
     budget["user_control"] = user_controls(workspace)
-    if state.get("workflow_release")=="3.3.0":
+    if state.get("workflow_release")=="3.3.1":
         from review_progress import compact
         v=budget.setdefault("verification",{})
         v["progress"]=compact(v)
@@ -3366,7 +3366,7 @@ function renderDetail(d){
       box.appendChild(txt("p",key+" 待终审。助手　"+voice.assistant+" · "+voice.gap+"。主评　"+voice.lead,"warn-text"));
     }
     if(r.screenshot_requirements?.length) box.appendChild(txt("div","量表要求的截图　"+r.screenshot_requirements.join("、"),"muted"));
-    if(r.unchecked_media) box.appendChild(txt("div","待执行方逐件目验和选图","warn-text"));
+    if(r.unchecked_media) box.appendChild(txt("div","主评打开记录待核，不能据此认定已看","warn-text"));
     for(const [key,gap] of Object.entries(r.condition_gaps||{})) {
       box.appendChild(txt("div","待核 "+key+"　"+gap,"warn-text"));
     }

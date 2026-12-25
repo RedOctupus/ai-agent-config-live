@@ -12,7 +12,7 @@ agent-skills/
 
 ## 移动端测评 · evaluate-mobile-schemes
 
-[源码和用法](portable/evaluate-mobile-schemes/README.md) · [ZIP](packages/evaluate-mobile-schemes-v3.2.0.zip)。移动端 Agent 读完整目录里的 SKILL.md，先运行 `python3 -B start.py`。工具按需创建工作区，不向任何运行时自动安装或授权。打包时保留原行尾，逐文件核对 manifest.json 并同步 ZIP。
+[源码和用法](portable/evaluate-mobile-schemes/README.md) · [ZIP](packages/evaluate-mobile-schemes-v3.3.1.zip)。移动端 Agent 读完整目录里的 SKILL.md，先运行 `python3 -B start.py`。工具按需创建工作区，不向任何运行时自动安装或授权。打包时保留原行尾，逐文件核对 manifest.json 并同步 ZIP。
 
 ## Cursor 同步规则（重要）
 

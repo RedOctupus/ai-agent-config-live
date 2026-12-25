@@ -186,17 +186,17 @@ def preview(root,state,specs,rid,data):
     effective = prepared[rid]
     media = visual.media_files(effective)
     old = state["items"].get(rid,{})
-    order = [n for n in dict.fromkeys([*data["order"],*names(row),*old.get("checked_media",[]),
+    order = [n for n in dict.fromkeys([*data["order"],*names(row),*old.get("media_order",old.get("checked_media",[])),
                                        *effective.get("evidence",{})]) if n in media]
     out.update(view=order,retained=[n for n in order if n not in set(names(row))],
-               new=[n for n in order if n not in old.get("checked_media",[])
+               new=[n for n in order if n not in old.get("media_order",old.get("checked_media",[]))
                     or old.get("hashes",{}).get(n)!=effective["hashes"][n]])
     if issues or state.get("closed") or state.get("halt") or m.clock(state)[1]<=0:
         return out
     # Bind the record, expanded set of retained files, capture receipts, installation and time window.
     fingerprint = [data,state["start"],(state.get("identity") or {}).get("sha"),effective,order]
     out["token"] = digest(fingerprint)[:24]
-    out["confirm"] = "confirm "+rid+"="+out["token"]+(" --viewed" if order else "")
+    out["confirm"] = "confirm "+rid+"="+out["token"]+(" --viewed" if order and state.get("workflow_release")!="3.3.1" else "")
     return out
 
 
@@ -235,7 +235,7 @@ def confirm(root,state,specs,args):
         previewed = preview(root,state,specs,rid,data)
         need(previewed.get("token")==token,"原判、草稿、附件或回执有变化。用 draft --id "+rid+" 重新核实")
         row = dict(data["row"])
-        if previewed["view"]:
+        if previewed["view"] and state.get("workflow_release")!="3.3.1":
             need(args.viewed,"请逐件回看并核对本题效果，再显式加 --viewed")
             if not ("facts" in row or "amend" in row or "stand" in row):
                 row["checked_media"] = previewed["view"]
@@ -298,7 +298,7 @@ def covers(draft,row,stored):
         elif key not in row or row[key]!=value:
             return False
     order = draft["order"]
-    return not order or [n for n in row.get("checked_media",[]) if n in order]==order
+    return not order or [n for n in row.get("media_order",row.get("checked_media",[])) if n in order]==order
 
 
 def after_put(root,state,specs,batch,errors,result,*,confirmed=False):
@@ -341,7 +341,7 @@ def command(root,state,specs,args):
         for rid in ids:
             discard(root,rid)
         return {"discarded":ids}
-    result = {"drafts":{},"hint":"核对原件与展示顺序，逐题确认。草稿和候选均不改分，--viewed 表示已目验全部所选画面。"}
+    result = {"drafts":{},"hint":"核对原件与展示顺序，逐题确认。草稿和候选均不改分，无需填写已看，打开记录由主会话核实。"}
     def prepare(rid):
         row = payload.get(rid)
         if rid in payload:

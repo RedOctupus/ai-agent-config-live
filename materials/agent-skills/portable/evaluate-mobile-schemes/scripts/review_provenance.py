@@ -62,10 +62,10 @@ def add_ref(p,task,ref):
 
 
 def reviewed_media(p,task,op,ref,explicit):
-    """Only attach media actually selected and checked by the lead. Automatic collection alone is insufficient."""
+    """Attach only selected media. Lead delivery is independently verified at handoff."""
     grade=p.state["items"].get(task["ids"][0],{})
     seen={grade.get("receipts",{}).get(name,{}).get("original",name):grade["hashes"][name]
-          for name in grade.get("checked_media",[]) if name in grade.get("hashes",{})}
+          for name in grade.get("media_order",grade.get("checked_media",[])) if name in grade.get("hashes",{})}
     media=op.get("media",{})
     for field,phase in (("before_image","before"),("image","after"),("video","video")):
         name=media.get(field)
@@ -76,7 +76,7 @@ def reviewed_media(p,task,op,ref,explicit):
             meta=m.read((p.root/name).with_name("capture.json"))
             position["interval"]=[0,meta.get("duration",0)]
         part=add_ref(p,task,position)
-        need(part["sha"]==seen[name],"目验后画面变化，不能沿用")
+        need(part["sha"]==seen[name],"所选画面变化，不能沿用")
         yield dict(part,op=ref)
 
 
@@ -302,11 +302,14 @@ def media_gaps(b,state,root):
     for rid,meta in v["source"]["items"].items():
         spec=meta["original"]
         grade=state["items"].get(rid,{})
-        if grade.get("facts") or (state.get("workflow_release")=="3.3.0" and grade.get("tier") is None):
+        if grade.get("facts") or (state.get("workflow_release")=="3.3.1" and grade.get("tier") is None):
             continue
         hashes=grade.get("hashes",{})
         supplied={hashes[k] for k in visual.media_files(grade) if k in hashes}
-        seen={hashes[k] for k in grade.get("checked_media",[]) if k in hashes}
+        # For current legacy calls, independent audit coverage and primary read
+        # receipts are separate. Do not block the sweep while host activity is in transit.
+        seen=(supplied if state.get("workflow_release")=="3.3.1" else
+              {hashes[k] for k in grade.get("checked_media",[]) if k in hashes})
         confirmed={}
         paired=False
         unavailable=set()
@@ -335,6 +338,6 @@ def media_gaps(b,state,root):
         if seen-confirmed.keys():
             cited={r["sha"] for k,c in v["claims"].items() if k in b.tasks and
                    b.tasks[k]["ids"][0]==rid for r in c["evidence"]["records"]}
-            missing=[k for k in grade.get("checked_media",[]) if hashes.get(k) not in cited]
+            missing=[k for k in visual.media_files(grade) if hashes.get(k) in seen-confirmed.keys() and hashes.get(k) not in cited]
             v["open"][rid+".media"]=("将已目验的图或片补到相符条件的 refs 并附 at，尚缺 "+
                 str(len(missing))+" 份，如 "+missing[0] if missing else "已引用图或片，尚需完成对应条件复核")

@@ -280,6 +280,8 @@ def item(root, state, spec, row, *, capture=False, aliases=None, preview=False):
         for key in ("facts","assessment","stand"):
             if key in row:
                 result[key]=row[key]
+    if not capture and "media_order" in row:
+        result["media_order"]=visual.check_order(result,row["media_order"])
     if not capture and "checked_media" in row:
         result["checked_media"] = visual.check_order(result,row["checked_media"])
     if not capture and "tier3" in row:
@@ -448,6 +450,13 @@ def record_items(root, state, specs, batch, *, preview=False, prepared=None):
                 continue
             else:
                 result = gap(str(exc), "复核本项原始记录与锚点")
+        import review_opens
+        if review_opens.enabled(state):
+            # Preserve presentation order only. This is shared by put, confirm and amendments.
+            if result.get("checked_media"):
+                result["media_order"]=result.pop("checked_media")
+            if not preview:
+                review_opens.stamp(state,rid,result,now())
         if gate and result["tier"] is not None:
             state.get("gate_pending",{}).pop(rid,None)
         if previous and previous != result:
@@ -1060,6 +1069,12 @@ def finish(root, state, specs, note, *, user_stop=False):
     if state.get("flow"):
         from review_attention import check_finish
         errors.update(check_finish(root,state))
+        import review_opens
+        required=review_opens.gaps(state.get("verification",{}).get("lead_views",{}))
+        if (review_opens.enabled(state) and required and errors==required and text(note)
+                and not user_controls(root) and not manual_stop_pending(root)):
+            state["pending_open_finish"]=dict(note=note,revision=review_opens.intent(state,note))
+            return {}
         if errors:
             return errors
     state.update(closed=True, note=note)
@@ -1179,7 +1194,7 @@ def dispatch(root, a):
                 if a.payload or not (deferred or rejected):
                     validation_start=now()
                     errors = record_items(root,state,specs,a.payload)
-                    if state.get("workflow_release")=="3.3.0":
+                    if state.get("workflow_release")=="3.3.1":
                         state.setdefault("validation_spans",[]).append(dict(start=validation_start,end=now(),
                                                                           ids=list(a.payload),retry=bool(errors)))
                 errors.update(rejected)
@@ -1191,7 +1206,8 @@ def dispatch(root, a):
                 if cmd=="finish":
                     validate_global(root, state)
                 errors = finish(root, state, specs, a.note, user_stop=(cmd=="stop"))
-                rc = 0 if state.get("closed") else 1
+                from review_opens import pending
+                rc = 0 if state.get("closed") or (not errors and pending(state)) else 1
             if not clock(state)[1] and state["format"] == FORMAT:
                 # Do not commit late changes or lose the last valid report to a slow hash.
                 if cmd != "run":
@@ -1262,6 +1278,7 @@ def dispatch(root, a):
         if result["visual"]["review_needed"]:
             result["visual_hint"] = ("仅核对本地材料，列明缺图与缺录。不要再采集。" if
                 state.get("closed") or state.get("halt") or user_controls(root) or not result["collect"] else
+                "按题核实关键画面，主会话交接时核打开记录。无需声明、等待或重交。" if state.get("workflow_release")=="3.3.1" else
                 "核对 no_screenshot、no_recording 和 unchecked。按量表留图，逐件目验后用 checked_media 排序。缺口写 visual_gap。")
     if cmd == "finish" and rc:
         result["blocked"] = ("硬门槛尚未实测通过，请核实本轮原件。" if unmet_gates(state,specs) else
@@ -1335,6 +1352,12 @@ def dispatch(root, a):
                 result["blocked"]="仍有可执行项，核对 errors 与 attention。到点交当版。"
         from review_attention import present
         result=present(root,state,specs,result,cmd)
+        from review_opens import enabled as receipt_mode, pending as waiting_for_reads
+        if receipt_mode(state) and result.get("visual_hint"):
+            result["visual_hint"]="已引用的画面由主会话核主评打开记录。不要自报、反复提交或因回执未到补采。"
+        if receipt_mode(state) and waiting_for_reads(state):
+            result.update(awaiting_open_check=True,
+                          handoff="已暂存提前交稿请求，尚未封稿。正常交还主会话核打开记录，无需另发消息、等候或重交。")
     print(json.dumps(result,ensure_ascii=False),file=sys.stderr if cmd=="run" else sys.stdout)
     return 2 if state.get("halt") else rc
 

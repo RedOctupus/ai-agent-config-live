@@ -45,7 +45,7 @@ def directory(root):
 
 def frame_path(root,item):
     path = item["file"]
-    need(re.fullmatch(r"review/previews/sample-[a-z0-9_]+/frame-[0-9]+\.jpg",path),"预览路径异常")
+    need(re.fullmatch(r"review/previews/sample-[a-z0-9_]+/(?:frame-[0-9]+|overview)\.jpg",path),"预览路径异常")
     p = root/path
     need(p.resolve()==p and p.is_file() and p.stat().st_size<=6*1024*1024 and
          m.sha(p)==item["sha"],"预览帧已变化")
@@ -60,7 +60,7 @@ def lookup(root,state,video,sha):
         checksum = info.pop("checksum")
         need(digest(info)==checksum and info["sha"]==sha and info["video"]==video and
              info["scope"]==scope(state),"非本轮原件")
-        return dict(duration=info["duration"],frames=[
+        return dict(duration=info["duration"],overview=frame_path(root,info["sheet"]) if info.get("sheet") else None,frames=[
             dict(at_s=r["at_s"],requested_s=r["requested_s"],file=frame_path(root,r)) for r in info["frames"]],
                     sparse=info.get("sparse",False),missed=info["missed"])
     except INVALID:
@@ -82,6 +82,7 @@ def extract(root,state,video,seconds=None,fractions=None):
     target = Path(tempfile.mkdtemp(prefix="sample-",dir=parent))
     try:
         r = subprocess.run([tool(),root/video,target,*args],cwd=target,
+                           env=dict(os.environ,MOBILE_REVIEW_OVERVIEW="1"),
                            capture_output=True,timeout=40)
     except subprocess.SubprocessError as exc:
         raise ValueError("本机视频解码未完成，请回看原件") from exc
@@ -100,14 +101,20 @@ def extract(root,state,video,seconds=None,fractions=None):
          "解码期间录像或采集回执变化")
     data.update(scope=scope(state),video=video,sha=original,
                 sparse=bool(data["missed"]) or any(abs(f["requested_s"]-f["at_s"])>.5 for f in data["frames"]))
+    data["arguments"]=args
+    if data.pop("overview",False):
+        p=target/"overview.jpg"
+        data["sheet"]=dict(file=str(p.relative_to(root)),sha=m.sha(p))
+        frame_path(root,data["sheet"])
     doc = dict(data,checksum=digest(data))
     # Explicit frame queries do not replace the default overview.
     if not seconds:
         m.write(parent/(digest(video)+".json"),doc)
     m.write(target/"index.json",doc)
     return dict(video=video,duration=data["duration"],frames=data["frames"],missed=data["missed"],
+                overview=data.get("sheet",{}).get("file"),
                 sparse=data["sparse"],hint=("存在未取到或与请求偏离超过半秒的帧。" if data["sparse"] else "")+
-                "at_s 为实际解码时点。抽帧只辅助定位，逐段回看原始录像，独立核实连续性与结果。")
+                "Read 总览核对实际时点 at_s。连续性看不清再查原片，采样不能证明帧间变化。")
 
 
 def background(root,state,data):
@@ -120,3 +127,19 @@ def background(root,state,data):
         extract(root,state,data["video"],fractions=clip_points(root,state,data))
     except INVALID as exc:
         print("预览未就绪，仍可直接核原件。",str(exc)[:180],file=sys.stderr)
+
+
+def overview(root,state,video,start,duration,issued):
+    """One ordinary Read can inspect all representative positions for a short action."""
+    try:
+        if sys.platform!="darwin" or not duration or (root/video).stat().st_size<1024:
+            return
+        points=[.02,.5,.98]
+        for at in issued:
+            for offset in (-.2,.35):
+                x=round((at-start+offset)/duration,6)
+                if 0<x<1 and len(points)<6 and all(abs(x-y)*duration>.18 for y in points):
+                    points.append(x)
+        return extract(root,state,video,fractions=sorted(points))["overview"]
+    except INVALID+(subprocess.SubprocessError,ArithmeticError):
+        return None  # Never lose the operation or original if a preview fails.

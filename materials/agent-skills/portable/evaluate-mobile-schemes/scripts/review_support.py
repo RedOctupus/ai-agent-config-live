@@ -68,7 +68,7 @@ def brief(root,state,specs,ids=None,raw=False):
             info.pop(label,None)
         info["selected"]={rid:dict(spec=specs[rid]) for rid in ids}
         info["independent"]="先 inspect 看原件，observe 留所见和边界后才显示主张"
-        if state.get("workflow_release")=="3.3.0":
+        if state.get("workflow_release")=="3.3.1":
             from review_progress import compact
             from review_flow_io import load
             info["verification"]=dict(progress=compact(load(root,state).data.get("verification")))

@@ -3,7 +3,7 @@ import mobile_review as m
 import review_flow_io as io
 import review_signals as signals
 
-RELEASE="3.3.0"
+RELEASE="3.3.1"
 PRIOR_DUAL=("3.1.0","3.1.1")
 DUAL_QWEN=(*PRIOR_DUAL,"3.1.2","3.2.0",RELEASE)
 TARGET=dict(providerInstanceId="codex",driverKind="codex",model="gpt-6.3-astra",

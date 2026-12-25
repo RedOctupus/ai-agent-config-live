@@ -1,4 +1,4 @@
-# mobile-sop:v3.3.0:assistant_shell
+# mobile-sop:v3.3.1:assistant_shell
 if [ -n "${MOBILE_REVIEW_PROJECT-}" ]; then
     . "$MOBILE_REVIEW_PROJECT/templates/mobile-review/route.sh" || return 2
     mobile_review_route assistant_shell || return 2

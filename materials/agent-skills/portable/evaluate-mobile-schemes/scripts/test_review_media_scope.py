@@ -65,7 +65,7 @@ class MediaScope(AuditCase,TestCase):
         self.assertNotIn("gap",self.verify(**{"R6":result,"R6.3":self.counter()})["R6"])
         self.audit()
         self.sweep()
-        self.assertTrue(self.cli("finish")["closed"])
+        self.assertTrue(self.cli("finish")["awaiting_open_check"])
 
     def test_round_two_cannot_borrow_the_first_round_video(self):
         self.begin(basic=[dict(BASIC,kind="timing",rounds=2,media=["video"])])
@@ -176,7 +176,7 @@ class MediaScope(AuditCase,TestCase):
         self.audit()
         self.assertFalse(any(s in self.status()["open"] for s in ("R6.visual","R6.video","R6.image")))
         self.sweep()
-        self.assertTrue(self.cli("finish")["closed"])
+        self.assertTrue(self.cli("finish")["awaiting_open_check"])
 
     def test_negated_video_does_not_create_a_video_debt_or_excuse_a_real_requirement(self):
         self.begin(evidence=["无需录屏，需上传操作截图"])

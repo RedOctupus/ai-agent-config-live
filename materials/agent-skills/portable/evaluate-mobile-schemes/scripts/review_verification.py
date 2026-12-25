@@ -8,7 +8,7 @@ from review_objections import digest
 import review_requirements as req
 import review_workspace as workspace
 
-VERSION = "3.3.0"
+VERSION = "3.3.1"
 EXCEPTIONS = {"limited", "blocked", "exempt"}
 OUTCOMES = EXCEPTIONS | {"verified", "counter", "prerequisite"}
 need = m.need
@@ -449,7 +449,10 @@ def refresh(b,root,state):
     current_methods(root,state,b)
     release(b,state,checks)
     if decision.enabled(state):
-        import review_progress
+        import review_progress, review_opens
+        # Independent audit and sweep may progress before the manager imports Read events.
+        v["lead_views"]=review_opens.project(root,state)
+        v["open"].update(review_opens.gaps(v["lead_views"]))
         review_progress.project(b,state,set(v["audit_due"].values())|set(v["audited"]))
         try:
             v["support"]=review_progress.support(b,root,state)
@@ -468,7 +471,7 @@ def description(b,key,reason):
 def summary(b):
     v=b.data["verification"]
     reading=b.data["readings"]
-    shared={k:v[k] for k in ("items","progress","support","support_warning") if k in v}
+    shared={k:v[k] for k in ("items","progress","support","support_warning","lead_views") if k in v}
     return dict(**shared,open=deepcopy(v["open"]),supplements=v.get("supplements",{}),methods=v["methods"],audit_due=list(v["audit_due"].values()),audited=v["audited"],
                 extra_views=len(v.get("look_due",{})),
                 disputes=list(reading.get("disputes",{})),
@@ -518,7 +521,7 @@ def project(root,state,strict=False):
         if strict:
             raise
         view=deepcopy(state.get("verification",{}))
-        if state.get("workflow_release")=="3.3.0":
+        if state.get("workflow_release")=="3.3.1":
             from review_progress import compact
             view=dict(progress=compact(None),support=None)
         view.setdefault("open",{})["verification"]="状态未能核实 "+str(exc)

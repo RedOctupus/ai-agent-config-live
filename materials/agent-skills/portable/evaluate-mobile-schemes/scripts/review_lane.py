@@ -324,6 +324,10 @@ class Capture:
                     for ref,files in media.items():
                         b.data["ops"][ref]["media"]=files
             report=dict(capture=name,video=video,error=self.error,operations=self.events,gaps=self.gaps)
+            if (video and not self.error and not getattr(self.session,"assistant",None)
+                    and self.state.get("workflow_release")=="3.3.1"):
+                from review_frames import overview
+                report["overview"]=overview(self.root,self.state,video,start,result["duration"],self.issued.values())
             if video and binding(self.projector).get("single_task") is False:
                 report.update(clock="host-arrival",max_gap_ms=result["maxGap"],
                               note="已授权专机完整画面，按接收时间回放。帧间变化与精确用时需另证。")

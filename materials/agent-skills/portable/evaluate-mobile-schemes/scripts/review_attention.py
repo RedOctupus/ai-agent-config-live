@@ -193,7 +193,7 @@ def card(root,state,specs,*,scene="continue",result=None,b=None):
             short_result=op.get("reason") or short_result
     card=dict(**choice,scene=scene,result=short(str(short_result)),notices=[],epoch=b.epoch,
               unconfirmed=pending,mode=d["mode"],managed="仅受管入口",detail="flow detail")
-    if not paused and not pending and key and state.get("workflow_release")=="3.3.0":
+    if not paused and not pending and key and state.get("workflow_release")=="3.3.1":
         from review_priorities import advice as path_advice
         try:
             card["path"]=path_advice(root,state,specs,b,key)
@@ -201,7 +201,7 @@ def card(root,state,specs,*,scene="continue",result=None,b=None):
                 notes.append(card["path"]["advice"])
         except (OSError,TypeError,ValueError,KeyError) as exc:
             card["path"]=dict(time=None,warning="计时未知，按原截止继续。"+str(exc))
-    if state.get("workflow_release")=="3.3.0":
+    if state.get("workflow_release")=="3.3.1":
         from review_ownership import busy
         card["device_work"]=busy(root)
     card["goal"]=short(card["goal"])
@@ -248,7 +248,7 @@ def card(root,state,specs,*,scene="continue",result=None,b=None):
     if "verification" in d:
         from review_verification import summary
         current=summary(b)
-        if state.get("workflow_release")=="3.3.0":
+        if state.get("workflow_release")=="3.3.1":
             from review_progress import compact
             card["verification"]=dict(progress=compact(current))
             action=next(((ref,r) for ref,r in (current.get("support") or {}).items()
@@ -288,7 +288,7 @@ def card(root,state,specs,*,scene="continue",result=None,b=None):
         if ids and (focused in ids or scene in ("grade","status","recover","next","close")):
             card["counter_pending"]=ids
             rid=focused if focused in ids else ids[0]
-            notes.append(("反例候选，按事实交 put 并等原助手核原件。" if state.get("workflow_release")=="3.3.0" else
+            notes.append(("反例候选，按事实交 put 并等原助手核原件。" if state.get("workflow_release")=="3.3.1" else
                           "反例候选，按条件 flow verify 并等原助手核原件。" if "verification" in d else
                           "反例待复判，flow detail --id "+rid+" 看原文和原件。缺证先补测，核实后单独 put recheck。"))
     card["notices"]=list(dict.fromkeys(short(n) for n in notes if n))[:3]
@@ -307,7 +307,7 @@ def attach(root,state,specs,out,scene="continue"):
             exception_notice(root,state,out)
     except (KeyError,ValueError,TypeError,OSError,AttributeError) as exc:
         out["flow_warning"]="本轮状态异常，禁止继续发令，保留原稿。"+str(exc)
-        if state.get("workflow_release")=="3.3.0":
+        if state.get("workflow_release")=="3.3.1":
             from review_progress import compact
             out["verification"]=dict(progress=compact(None),support=None)
 
@@ -550,7 +550,7 @@ def invoke(root,state,specs,a,payload):
         from review_flow_support import offer
         offer(root,state,specs,out)
     out["attention"]=card(root,state,specs,scene=act if act in ("recover","next") else "continue",result=out,b=b)
-    if act=="detail" and key and state.get("workflow_release")=="3.3.0" and "verification" in out:
+    if act=="detail" and key and state.get("workflow_release")=="3.3.1" and "verification" in out:
         import os
         if os.environ.get("MOBILE_REVIEW_FULL")!="1":
             return focus_detail(out,b,key)
@@ -588,7 +588,7 @@ def present(root,state,specs,result,cmd,*,brief=False):
         m.write(path,result)
         out={k:result[k] for k in ("manager_notice","technical","reported","help_status","errors") if k in result}
         out.update(details=str(path.relative_to(root)),attention=result.get("attention"))
-        if state.get("workflow_release")=="3.3.0" and "verification" in result:
+        if state.get("workflow_release")=="3.3.1" and "verification" in result:
             from review_progress import compact
             out["verification"]=dict(progress=compact(result["verification"]))
             # Full ledgers are kept in details, even on a large multi-question assignment.

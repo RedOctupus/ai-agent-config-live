@@ -21,7 +21,7 @@ FIELDS={"outcome","finding","refs","op","ops","object","relevance","equivalent",
 
 
 def enabled(state):
-    return state.get("workflow_release")=="3.3.0" and state.get("flow")=="enforce"
+    return state.get("workflow_release")=="3.3.1" and state.get("flow")=="enforce"
 
 
 def check_values(path,match):
@@ -82,7 +82,7 @@ def normalize(b,root,state,key,raw):
         if name.startswith("source/"):
             need(re.fullmatch(r"L\d+(?:-L?\d+)?",ref["at"]),"推断依据需定位源码行 L起-L止")
         if visual.image_or_movie(name):
-            need(ref.get("seen") is True,"先目验画面，在对应 refs 标 seen 为 true")
+            ref.pop("seen",None)  # Old clients may still send a declaration. It is not a receipt.
             binding=proof.origin.receipt(root,state,name)
             if binding and not ("op" in raw or "ops" in raw):
                 meta=m.read((root/binding["original"]).with_name("capture.json"),binding["sha256"])
@@ -127,6 +127,8 @@ def claim(b,root,state,key,item):
     statement={"inferred" if outcome=="inferred" else "observed":item["finding"],"outcome":outcome}
     data=dict(decisive=True,task=key,condition=condition_id(b,key),record=item,evidence=proofset,
               statement=statement,claim=digest(statement))
+    if task["condition"].get("kind") in ("view","state","delivery") and not proofset["operations"]:
+        data["static_view"]=True
     if outcome=="blocked":
         data["epoch"]=b.epoch
     # The same material cannot erase an unresolved contradiction by rewording the finding.
@@ -306,7 +308,7 @@ def prepare(root,state,spec,rid,row,preview):
             claims[key]=claim(b,root,state,key,c["record"])
     viewed=visual.media_files(result)
     if viewed:
-        result["checked_media"]=visual.check_order(result,list(viewed))
+        result["media_order"]=[n for n in result["evidence"] if n in viewed]
     result.update(facts=claims,assessment=rating)
     retained={k:x for k,x in prior.get("stand",{}).items() if claims.get(k,{}).get("id")==x["version"]}
     if retained:

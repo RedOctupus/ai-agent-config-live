@@ -37,7 +37,7 @@ def overdue(root,state,specs,at,b=None):
         if rid==data["active"]:
             seconds+=max(0,timing._end(root,state,at)-data["since"])
         if seconds>row["estimate_s"]:
-            if state.get("workflow_release")=="3.3.0":
+            if state.get("workflow_release")=="3.3.1":
                 from review_priorities import guidance,recent_ops
                 b=b or io.load(root,state)
                 plan=next((p for k,p in b.data.get("paths",{}).items() if k in b.tasks and

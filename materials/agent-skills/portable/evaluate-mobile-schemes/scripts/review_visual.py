@@ -80,7 +80,7 @@ def media_files(row):
 def check_order(row, order, aliases=None):
     """A declaration by the operator. Can check membership but cannot certify eyesight."""
     if not isinstance(order,list) or not order or not all(isinstance(k,str) for k in order):
-        raise ValueError("checked_media 需要已逐件打开的本项图片和连续视频路径，按展示顺序排列")
+        raise ValueError("兼容字段 checked_media 仅指定本项图片和连续视频的展示顺序")
     paths = [(aliases or {}).get(k,k) for k in order]
     expected = media_files(row)
     if len(set(paths))!=len(paths) or set(paths)!=expected:
@@ -111,8 +111,16 @@ def summary(state, specs, *, legacy=False):
             (gate_images if gate else images).append(rid)
         if movie:
             (gate_recordings if gate else videos).append(rid)
-        rules=media_rules(spec) if state.get("workflow_release") in ("3.2.0","3.3.0") and not legacy else None
-        if row.get("facts") or (state.get("workflow_release")=="3.3.0" and not row):
+        rules=media_rules(spec) if state.get("workflow_release") in ("3.2.0","3.3.1") and not legacy else None
+        if state.get("workflow_release")=="3.3.1" and media_files(row):
+            reads=state.get("verification",{}).get("lead_views",{}).get(rid,[])
+            complete=reads and all(r["opened"] for r in reads) and (
+                {x["file"] for x in reads}=={row.get("receipts",{}).get(k,{}).get("original",k)
+                                            for k in media_files(row)})
+            (checked if complete else unchecked).append(rid)
+            if row.get("facts"):
+                continue
+        if row.get("facts") or (state.get("workflow_release")=="3.3.1" and not row):
             if row.get("checked_media"):
                 checked.append(rid)
             continue
@@ -120,7 +128,7 @@ def summary(state, specs, *, legacy=False):
             screenshots.append(rid)
             if not image:
                 no_screenshot.append(rid)
-        if state.get("media_curation") and media_files(row):
+        if state.get("workflow_release")!="3.3.1" and state.get("media_curation") and media_files(row):
             (checked if row.get("checked_media") else unchecked).append(rid)
         if (rules["video"] if rules else required(spec)):
             required_ids.append(rid)
@@ -231,7 +239,7 @@ def shortlist(row, extras=None, picks=()):
                 not bool(re.search(r"\d(?:秒|\s*[-–—~至:]\s*\d)", label)))
     ranked = sorted(refs.items(),key=key)
     # For reviewed rows, respect the agent's chosen before/after pair even if there is also a movie.
-    chosen = row.get("checked_media",[])
+    chosen = row.get("media_order",row.get("checked_media",[]))
     if chosen and set(chosen)==media_files(row):
         ordered = [(name,refs[name]) for name in chosen]
         ordered += [p for p in ranked if p[0] not in chosen]

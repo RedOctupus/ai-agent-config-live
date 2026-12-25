@@ -2,6 +2,8 @@
 
 只读自己的部分。沿用随单函数和原时钟。命令以本单 R 为根，证据用相对路径。已有 `init` 和 `bind` 先查状态，不重开。
 
+主评照常 Read 所引原图或录像 `overview`，原片与秒段照常引用。已有关键帧看得清就复用。主会话核打开记录，`lead_open` 待核不耽误下题。交稿返回 `awaiting_open_check` 时如实交回，无需再发命令。
+
 ## 两方各自读表
 
 主评 `review_mobile flow source`，探索助手 `assist source`。rubric 原样复制返回的 `source.rubric` 哈希值，用原题号，逐项至少含 2、3 档。同档里能单独失败的结果分开写，控件和步骤留在本轮。quote 是该档原句片段。kind 选 state（状态）、view（页面）、delivery（交付物）、effect（动作效果）或 timing（时序）。按需加 object、when、requires（同题必要条件 key 数组）、alternative（同组任选）、rounds、media（image、tree、video 数组）。原文在其他字段时指定 field。完整格式看 [FLOW](FLOW.md)。
