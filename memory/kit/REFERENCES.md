@@ -70,6 +70,11 @@
 - **最近核实：** 2026-10-07（源码与文档研究）
 ```
 
+## Anthropic Skill Creator
+
+- [固定版本源码和许可](https://github.com/anthropics/skills/tree/719bc4d770751e89b8937629f83a2f87bcdef070/skills/skill-creator)
+- [Codex 备份](../../materials/agent-skills/codex/anthropic-skill-creator/SKILL.md) · [2026-12-27 核验](annex/VERIFY-20261227-anthropic-skill-creator.md)
+
 ## 建仓计划（来源）
 
 ```text

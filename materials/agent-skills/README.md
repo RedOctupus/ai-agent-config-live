@@ -14,6 +14,14 @@ agent-skills/
 
 [源码和用法](portable/evaluate-mobile-schemes/README.md) · [ZIP](packages/evaluate-mobile-schemes-v3.3.1.zip)。移动端 Agent 读完整目录里的 SKILL.md，先运行 `python3 -B start.py`。工具按需创建工作区，不向任何运行时自动安装或授权。打包时保留原行尾，逐文件核对 manifest.json 并同步 ZIP。
 
+## Skill 评测 · anthropic-skill-creator
+
+[Anthropic 版用法](codex/anthropic-skill-creator/SKILL.md) · [上游源码](https://github.com/anthropics/skills/tree/719bc4d770751e89b8937629f83a2f87bcdef070/skills/skill-creator) · [Apache 2.0](codex/anthropic-skill-creator/LICENSE.txt)
+
+在 Codex 中用 `$anthropic-skill-creator` 设计测试、比较新旧版本、汇总结果和生成评审报告。独立命名，和 Codex 内置的 `skill-creator` 可同时使用。
+
+手动恢复时，把整个 `codex/anthropic-skill-creator/` 目录放到 `~/.codex/skills/anthropic-skill-creator/`。使用 Python 3.10+，校验和打包依赖 PyYAML。可在 `~/.local/share/anthropic-skill-creator/venv` 创建独立环境，安装 `PyYAML`。只有运行 Claude Code 触发测试和描述优化时才需要已登录的 Claude CLI。
+
 ## Cursor 同步规则（重要）
 
 1. **只往远程更新**：本机 `~/.cursor/skills` → 本仓库 `materials/agent-skills/cursor/`。有新技能或内容变更才 commit/push。
@@ -48,7 +56,7 @@ agent-skills/
 | 夹 | 技能 |
 |---|---|
 | portable | anchoring-persona-memory, business-context-first-agent-design, agent-memory-design, evaluate-mobile-schemes |
-| codex | cursor-cli-controller（0.1.0；原创建 Skill + 本地任务 MCP，同一源码） |
+| codex | anthropic-skill-creator, cursor-cli-controller（0.1.0；原创建 Skill + 本地任务 MCP，同一源码） |
 | cursor（平铺） | anchoring-persona-memory, business-context-first-agent-design, book-to-skill, ai-agents-in-depth-zh-cn, ai-finance-dev-guide, deepeval, project-memory-kit, persona-jailbreak-inject, zimage-scene-image, codebase-to-course, open-code-review |
 | cursor/suites/parallel-collaboration | parallel-collaboration（总控）, collaboration-contract, compatibility-layer, mock-collaboration, legacy-mock-cleanup |
 | cursor/plugins/superpowers | Superpowers 插件 skills（brainstorming、tdd、writing-plans 等） |

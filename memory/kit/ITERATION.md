@@ -46,3 +46,4 @@
 | 2026-10-07 | 补推 `eaca31e`；按官网脚本在家里台式机安装 Cursor Agent CLI `2026.10.01-e373342`。doctor 已找到 CLI，认证仍是未登录 | 用户确认网络恢复，要求做完上次推送，并去官网安装 CLI | HANDOVER / annex/VERIFY-20261007-cursor-agent-cli.md |
 
 | 2026-12-24 | 移动端测评 v3.2.0 加入 portable 和单独 ZIP | 支持其他 Agent 独立解包，保留运行环境边界 | HANDOVER / [分发核验](annex/VERIFY-20261224-mobile-skill.md) |
+| 2026-12-27 | 注册并备份 Anthropic 的 `anthropic-skill-creator` | 评测和改进 Skill，保留 Codex 内置同名工具 | [安装与核验](annex/VERIFY-20261227-anthropic-skill-creator.md) |
